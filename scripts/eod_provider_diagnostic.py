@@ -6,6 +6,7 @@ import math
 import os
 import time
 import urllib.request
+import urllib.error
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -46,6 +47,9 @@ def tej_status():
             return None
         print("TejHQ status metadata:",json.dumps(metadata(obj))[:4000])
         return True
+    except urllib.error.HTTPError as exc:
+        print("TejHQ status unavailable: HTTP",exc.code)
+        return False
     except Exception as exc:
         print("TejHQ status unavailable:",type(exc).__name__)
         return False
