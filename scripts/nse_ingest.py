@@ -8,7 +8,7 @@ GROUPS = [('open','o','openprice'),('high','h','highprice'),('low','l','lowprice
 DATES = ('date','tradedate','tradingdate','timestamp','tradingsession','datetime','chttimestamp','fhbdate')
 SYMBOLS = ('symbol','ticker','stocksymbol','tradingsymbol')
 
-def rows(result, symbol, today, quarantine=False):
+def rows(result, symbol, today, quarantine=False, rejected_dates=None):
     if result.get('isError'): raise ValueError('Upstream tool error')
     out = {}
     rejected = set()
@@ -27,7 +27,10 @@ def rows(result, symbol, today, quarantine=False):
         row=[day.isoformat(),o,h,l,c,v]
         if row[0] in out and out[row[0]]!=row: raise ValueError('Conflicting duplicate date')
         out[row[0]]=row
-    if rejected:
+    rejected.difference_update(out)
+    if rejected and rejected_dates is not None:
+        rejected_dates.update(rejected)
+    elif rejected:
         print('Rejected invalid OHLCV sessions: %s, %d' % (symbol,len(rejected)))
         if len(rejected)>max(1,len(out)*0.02): raise ValueError('Excessive invalid OHLCV sessions')
         if max(rejected)>=max(out,default=''): raise ValueError('Latest session invalid')
@@ -87,13 +90,32 @@ def main():
     # Missing histories first, then oldest sessions. Successful requests checkpoint atomically.
     pending=sorted(symbols,key=lambda s:(bool(data.get(s)),data.get(s,[['']])[-1][0],s))
     count=0
+    def fetch_window(symbol, months, end):
+        nonlocal count
+        if count>=args.max_requests: raise ValueError('Request budget exhausted')
+        count+=1
+        result=client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':months,'endDate':end}})
+        rejected=set()
+        valid=rows(result,symbol,today,quarantine=True,rejected_dates=rejected)
+        recovered={r[0]:r for r in valid}
+        for day in sorted(rejected):
+            if day in recovered: continue
+            if count>=args.max_requests: raise ValueError('Request budget exhausted during recovery')
+            time.sleep(args.delay)
+            count+=1
+            retry=client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':1,'endDate':day}})
+            remaining=set()
+            candidates=rows(retry,symbol,today,quarantine=True,rejected_dates=remaining)
+            match=next((r for r in candidates if r[0]==day),None)
+            if match is None: raise ValueError('Unrecoverable invalid session: '+symbol+' '+day)
+            recovered[day]=match
+            print('Recovered validated session: '+symbol+' '+day)
+        return [recovered[d] for d in sorted(recovered)]
     for symbol in pending:
         if count>=args.max_requests: break
         old=data.get(symbol,[])
         if old and old[-1][0]==today.isoformat(): continue
-        count+=1
-        result=client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':args.months if len(old)<274 else 1,'endDate':'today'}})
-        new=rows(result,symbol,today,quarantine=True)
+        new=fetch_window(symbol,args.months if len(old)<274 else 1,'today')
         print('History response: %s, %d distinct sessions, %s to %s' % (symbol,len(new),new[0][0],new[-1][0]))
         if old and new[-1][0]<old[-1][0]: raise ValueError('Older history refused')
         # Some MCP responses cap the number of sessions even for a long month request.
@@ -105,10 +127,9 @@ def main():
             if len(merged)>=274 and earliest<=cutoff+dt.timedelta(days=10): break
             if earliest<=cutoff+dt.timedelta(days=10): break
             if count>=args.max_requests: break
-            count+=1
             end=(earliest-dt.timedelta(days=1)).isoformat()
             time.sleep(args.delay)
-            earlier=rows(client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':args.months,'endDate':end}}),symbol,today,quarantine=True)
+            earlier=fetch_window(symbol,args.months,end)
             print('Earlier response: %s, %d sessions, %s to %s' % (symbol,len(earlier),earlier[0][0],earlier[-1][0]))
             if earlier[-1][0]>=earliest.isoformat(): raise ValueError('Historical pagination did not respect endDate')
             merged.update({r[0]:r for r in earlier})
