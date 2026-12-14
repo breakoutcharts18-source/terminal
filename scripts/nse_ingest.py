@@ -8,9 +8,10 @@ GROUPS = [('open','o','openprice'),('high','h','highprice'),('low','l','lowprice
 DATES = ('date','tradedate','tradingdate','timestamp','tradingsession','datetime','chttimestamp','fhbdate')
 SYMBOLS = ('symbol','ticker','stocksymbol','tradingsymbol')
 
-def rows(result, symbol, today):
+def rows(result, symbol, today, quarantine=False):
     if result.get('isError'): raise ValueError('Upstream tool error')
     out = {}
+    rejected = set()
     for obj in objects(result):
         vals = [next((obj[k] for k in g if k in obj),None) for g in GROUPS]
         if any(v is None for v in vals): continue
@@ -20,10 +21,16 @@ def rows(result, symbol, today):
         if day is None or day > today: raise ValueError('Missing or invalid session date')
         o,h,l,c,v = [float(str(x).replace(',','')) for x in vals]
         if not all(math.isfinite(x) for x in (o,h,l,c,v)) or not (0<l<=min(o,c)<=max(o,c)<=h and v>=0):
-            raise ValueError('Invalid OHLCV')
+            if not quarantine: raise ValueError('Invalid OHLCV')
+            rejected.add(day.isoformat())
+            continue
         row=[day.isoformat(),o,h,l,c,v]
         if row[0] in out and out[row[0]]!=row: raise ValueError('Conflicting duplicate date')
         out[row[0]]=row
+    if rejected:
+        print('Rejected invalid OHLCV sessions: %s, %d' % (symbol,len(rejected)))
+        if len(rejected)>max(1,len(out)*0.02): raise ValueError('Excessive invalid OHLCV sessions')
+        if max(rejected)>=max(out,default=''): raise ValueError('Latest session invalid')
     if not out: raise ValueError('No validated dated rows')
     return [out[k] for k in sorted(out)]
 
@@ -86,14 +93,14 @@ def main():
         if old and old[-1][0]==today.isoformat(): continue
         count+=1
         result=client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':args.months if len(old)<274 else 1,'endDate':'today'}})
-        new=rows(result,symbol,today)
+        new=rows(result,symbol,today,quarantine=True)
         print('History response: %s, %d distinct sessions, %s to %s' % (symbol,len(new),new[0][0],new[-1][0]))
         if old and new[-1][0]<old[-1][0]: raise ValueError('Older history refused')
         # Some MCP responses cap the number of sessions even for a long month request.
         # Request earlier windows only when necessary, with bounded calls and progress checks.
         merged={r[0]:r for r in old}; merged.update({r[0]:r for r in new})
         cutoff=today-dt.timedelta(days=round(args.months*30.4375))
-        for page in range(5):
+        for page in range(7):
             earliest=dt.date.fromisoformat(min(merged))
             if len(merged)>=274 and earliest<=cutoff+dt.timedelta(days=10): break
             if earliest<=cutoff+dt.timedelta(days=10): break
@@ -101,7 +108,7 @@ def main():
             count+=1
             end=(earliest-dt.timedelta(days=1)).isoformat()
             time.sleep(args.delay)
-            earlier=rows(client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':args.months,'endDate':end}}),symbol,today)
+            earlier=rows(client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':args.months,'endDate':end}}),symbol,today,quarantine=True)
             print('Earlier response: %s, %d sessions, %s to %s' % (symbol,len(earlier),earlier[0][0],earlier[-1][0]))
             if earlier[-1][0]>=earliest.isoformat(): raise ValueError('Historical pagination did not respect endDate')
             merged.update({r[0]:r for r in earlier})
