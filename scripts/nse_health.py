@@ -109,11 +109,29 @@ def run(client_factory=MCP):
             if not cursor:
                 break
         report['tool_count'] = len(tools)
+        report['tool_names'] = [t['name'] for t in tools if isinstance(t,dict) and isinstance(t.get('name'),str)][:100]
         report['status'] = 'connected' if tools else 'failed'
         report['sample'] = 'not_run_schema_unknown'
         tool = next((t for t in tools if isinstance(t,dict) and t.get('name')=='get_stock_history'),None)
         if tool:
             schema = tool.get('inputSchema',{})
+            # Only publish input metadata, not market results or session identifiers.
+            def shape(node, depth=0):
+                if not isinstance(node,dict) or depth>6:
+                    return {}
+                out = {k:node[k] for k in ('type','format','pattern','required','description','enum','minItems','maxItems') if k in node}
+                if isinstance(node.get('properties'),dict):
+                    out['properties'] = {k:shape(v,depth+1) for k,v in node['properties'].items()}
+                if isinstance(node.get('items'),dict):
+                    out['items'] = shape(node['items'],depth+1)
+                for key in ('anyOf','oneOf','allOf'):
+                    if isinstance(node.get(key),list):
+                        out[key] = [shape(v,depth+1) for v in node[key]]
+                if '$ref' in node: out['$ref'] = node['$ref']
+                if isinstance(node.get('$defs'),dict):
+                    out['$defs'] = {k:shape(v,depth+1) for k,v in node['$defs'].items()}
+                return out
+            report['history_input_schema'] = shape(schema)
             props = schema.get('properties',{})
             required = schema.get('required',[])
             end = dt.datetime.now(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()
@@ -131,6 +149,7 @@ def run(client_factory=MCP):
                     args[k] = v['default']
             # Only call if a single symbol AND bounded date range are explicit in the schema.
             normalized = {k.lower().replace('_','') for k in args}
+            report['sample_unmapped_required'] = [k for k in required if k not in args]
             if all(k in args for k in required) and normalized & {'symbol','ticker','stocksymbol'} and normalized & {'fromdate','startdate','datefrom'} and normalized & {'todate','enddate','dateto'}:
                 try:
                     sample = c.rpc('tools/call',{'name':'get_stock_history','arguments':args})
@@ -139,6 +158,8 @@ def run(client_factory=MCP):
                 except Exception as e:
                     report['sample'] = 'request_failed'
                     report['sample_error'] = safe_error(e)
+        if not tool:
+            report['sample'] = 'not_run_history_tool_missing'
         if not tools:
             report['error'] = 'Server returned no tools'
     except Exception as e:
