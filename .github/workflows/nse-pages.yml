@@ -82,6 +82,21 @@ jobs:
         run: python3 scripts/apply_theme.py _site/index.html
       - name: Add independent FII flows module
         run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          p = Path("_site/index.html")
+          s = p.read_text()
+          decoder = json.JSONDecoder()
+          match = re.search(r'const mcFull\s*=\s*', s)
+          assert match, "Missing MCapital data"
+          data, _ = decoder.raw_decode(s[match.end():])
+          date = re.search(r"mcDate\s*=\s*'([^']+)'", s)
+          assert date and data.get("h"), "Missing ownership snapshot"
+          payload = json.dumps({"h": data["h"], "m": {k: v[:1] for k,v in data["m"].items()}, "date": date.group(1)}, separators=(",", ":")).replace("<", "\\u003c")
+          assert s.count("</body></html>") == 1
+          p.write_text(s.replace("</body></html>", '<script type="application/json" id="fiiOwnershipData">'+payload+'</script></body></html>'))
+          PY
           cp scripts/fii_flows.js _site/fii_flows.js
           python3 -c 'from pathlib import Path; p=Path("_site/index.html"); s=p.read_text(); assert s.count("</body></html>")==1; p.write_text(s.replace("</body></html>", "<script src=\"./fii_flows.js\"></script></body></html>"))'
       - uses: actions/upload-pages-artifact@v3
