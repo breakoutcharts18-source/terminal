@@ -89,7 +89,7 @@ class MCP:
 
 
 def run(client_factory=MCP):
-    report = {'schema':1,'source':'NSE official EOD MCP','checked_at':dt.datetime.now(dt.timezone.utc).isoformat(),
+    report = {'schema':1,'diagnostic_version':'3.1','source':'NSE official EOD MCP','checked_at':dt.datetime.now(dt.timezone.utc).isoformat(),
               'status':'failed','steps':[],'sample':'not_run','market_data_published':False}
     try:
         c = client_factory(report)
@@ -134,27 +134,19 @@ def run(client_factory=MCP):
             report['history_input_schema'] = shape(schema)
             props = schema.get('properties',{})
             required = schema.get('required',[])
-            end = dt.datetime.now(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()
-            start = end-dt.timedelta(days=7)
-            args = {}
-            for k,v in props.items():
-                name = k.lower().replace('_','')
-                if name in ('symbol','ticker','stocksymbol'):
-                    args[k] = 'RELIANCE'
-                elif name in ('fromdate','startdate','datefrom'):
-                    args[k] = start.isoformat()
-                elif name in ('todate','enddate','dateto'):
-                    args[k] = end.isoformat()
-                elif k in required and 'default' in v:
-                    args[k] = v['default']
-            # Only call if a single symbol AND bounded date range are explicit in the schema.
-            normalized = {k.lower().replace('_','') for k in args}
+            # Exact live-discovered schema: one symbol, one month, latest data.
+            args = {'symbol':'RELIANCE','months':1,'endDate':'today'}
+            expected_types = {'symbol':'string','months':'integer','endDate':'string'}
             report['sample_unmapped_required'] = [k for k in required if k not in args]
-            if all(k in args for k in required) and normalized & {'symbol','ticker','stocksymbol'} and normalized & {'fromdate','startdate','datefrom'} and normalized & {'todate','enddate','dateto'}:
+            compatible = all(isinstance(props.get(k),dict) and props[k].get('type') == typ
+                             for k,typ in expected_types.items())
+            if compatible and not report['sample_unmapped_required']:
+                report['sample_request'] = args
                 try:
                     sample = c.rpc('tools/call',{'name':'get_stock_history','arguments':args})
-                    # Do not publish candles or any response payload. This is transport health, not candle validation.
                     report['sample'] = 'tool_error' if sample.get('isError') else ('response_received' if sample.get('content') or sample.get('structuredContent') else 'empty_response')
+                    # Report shape only. Never publish market prices or upstream text.
+                    report['sample_validation'] = inspect_sample(sample) if report['sample']=='response_received' else 'not_validated'
                 except Exception as e:
                     report['sample'] = 'request_failed'
                     report['sample_error'] = safe_error(e)
@@ -165,6 +157,37 @@ def run(client_factory=MCP):
     except Exception as e:
         report['error'] = safe_error(e)
     return report
+
+
+def inspect_sample(sample):
+    # Recognise typical JSON OHLCV row objects without disclosing their values.
+    # Unknown response formats are explicitly unverified, never false passes.
+    import math
+    nodes = [sample.get('structuredContent'), sample.get('content')]
+    aliases = [('open','o','openprice'),('high','h','highprice'),('low','l','lowprice'),('close','c','closeprice','closingprice'),('volume','v','totaltradedquantity','tottrdqty','tradedquantity')]
+    rows = []
+    visited = 0
+    while nodes and visited < 10000:
+        obj = nodes.pop(); visited += 1
+        if isinstance(obj,dict):
+            norm = {''.join(ch for ch in k.lower() if ch.isalnum()):v for k,v in obj.items() if isinstance(k,str)}
+            vals = [next((norm[k] for k in group if k in norm),None) for group in aliases]
+            if all(v is not None for v in vals):
+                try:
+                    o,h,l,c,v = (float(str(x).replace(',','')) for x in vals)
+                    if all(math.isfinite(x) for x in (o,h,l,c,v)) and min(o,h,l,c)>0 and l<=min(o,c)<=max(o,c)<=h and v>=0:
+                        rows.append(1)
+                except (ValueError,TypeError,OverflowError):
+                    pass
+            nodes.extend(obj.values())
+        elif isinstance(obj,list):
+            nodes.extend(obj)
+        elif isinstance(obj,str) and len(obj)<2_000_000 and obj.lstrip().startswith(('{','[')):
+            try:
+                nodes.append(json.loads(obj))
+            except (ValueError,RecursionError):
+                pass
+    return 'ohlcv_row_detected' if rows else 'response_received_format_unverified'
 
 
 def safe_error(e):
