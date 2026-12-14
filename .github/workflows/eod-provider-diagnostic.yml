@@ -19,13 +19,15 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Offline validation and TejHQ freshness metadata
+      - name: Offline validation
+        run: python3 scripts/eod_provider_diagnostic.py
+      - name: TejHQ freshness metadata
         run: python3 scripts/eod_provider_diagnostic.py --tej-status
       - name: Install Yahoo client only for expressly authorised test
-        if: github.event_name == 'workflow_dispatch' && vars.YAHOO_AUTOMATION_APPROVED == 'true' && inputs.expected_session != ''
+        if: always() && github.event_name == 'workflow_dispatch' && vars.YAHOO_AUTOMATION_APPROVED == 'true' && inputs.expected_session != ''
         run: python3 -m pip install yfinance
       - name: Check Yahoo sample without publishing prices
-        if: github.event_name == 'workflow_dispatch' && vars.YAHOO_AUTOMATION_APPROVED == 'true' && inputs.expected_session != ''
+        if: always() && github.event_name == 'workflow_dispatch' && vars.YAHOO_AUTOMATION_APPROVED == 'true' && inputs.expected_session != ''
         env:
           YAHOO_AUTOMATION_APPROVED: ${{ vars.YAHOO_AUTOMATION_APPROVED }}
           EXPECTED: ${{ inputs.expected_session }}
