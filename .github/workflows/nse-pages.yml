@@ -1,43 +1,82 @@
 name: NSE health and Pages
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '30 13 * * 1-5' # 19:00 IST; provider must deliver final EOD
+  pull_request:
+    branches: [main]
+    paths:
+      - index.html
+      - 'scripts/**'
+      - .github/workflows/nse-pages.yml
   push:
     branches: [main]
     paths:
       - index.html
       - 'data/**'
-      - scripts/nse_health.py
-      - scripts/apply_theme.py
+      - 'scripts/**'
       - .github/workflows/nse-pages.yml
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 scripts/test_eod.py
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/configure-pages@v5
-      - name: Build site and run limited connection diagnostic
+      - name: Build existing site and connection diagnostic
         shell: bash
         run: |
           mkdir -p _site
           cp index.html _site/index.html
-          python3 scripts/apply_theme.py _site/index.html
           if [ -d data ]; then cp -a data _site/data; fi
           if [ -f nse-test.html ]; then cp nse-test.html _site/nse-test.html; fi
           python3 scripts/nse_health.py _site/nse-health.json
+      - name: Build approved server EOD snapshot
+        if: vars.EOD_PUBLICATION_APPROVED == 'true'
+        env:
+          EOD_INPUT_URL: ${{ secrets.EOD_INPUT_URL }}
+          EOD_MIN_SYMBOLS: ${{ vars.EOD_MIN_SYMBOLS || '1000' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$EOD_INPUT_URL"
+          umask 077
+          input="$(mktemp)"
+          trap 'rm -f "$input"' EXIT
+          curl --fail --silent --show-error --proto '=https' --max-time 180 --max-filesize 250000000 "$EOD_INPUT_URL" -o "$input"
+          node scripts/build_eod.mjs index.html "$input" _site/eod
+          python3 scripts/apply_eod.py _site/index.html
+      - name: Preserve theme patch
+        run: python3 scripts/apply_theme.py _site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - name: Publish same-origin site
+      - name: Publish only after successful build
         id: deployment
         uses: actions/deploy-pages@v4
