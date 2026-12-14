@@ -89,7 +89,7 @@ class MCP:
 
 
 def run(client_factory=MCP):
-    report = {'schema':1,'diagnostic_version':'3.1','source':'NSE official EOD MCP','checked_at':dt.datetime.now(dt.timezone.utc).isoformat(),
+    report = {'schema':1,'diagnostic_version':'4.0','source':'NSE official EOD MCP','checked_at':dt.datetime.now(dt.timezone.utc).isoformat(),
               'status':'failed','steps':[],'sample':'not_run','market_data_published':False}
     try:
         c = client_factory(report)
@@ -147,11 +147,14 @@ def run(client_factory=MCP):
                     report['sample'] = 'tool_error' if sample.get('isError') else ('response_received' if sample.get('content') or sample.get('structuredContent') else 'empty_response')
                     # Report shape only. Never publish market prices or upstream text.
                     report['sample_validation'] = inspect_sample(sample) if report['sample']=='response_received' else 'not_validated'
+                    if report['sample']=='response_received':
+                        report['history_quality'] = quality(sample)
                 except Exception as e:
                     report['sample'] = 'request_failed'
                     report['sample_error'] = safe_error(e)
         if not tool:
             report['sample'] = 'not_run_history_tool_missing'
+        bulk_test(c, tools, report)
         if not tools:
             report['error'] = 'Server returned no tools'
     except Exception as e:
@@ -188,6 +191,95 @@ def inspect_sample(sample):
             except (ValueError,RecursionError):
                 pass
     return 'ohlcv_row_detected' if rows else 'response_received_format_unverified'
+
+
+
+def objects(result):
+    nodes = [result.get('structuredContent'), result.get('content')]
+    for _ in range(10000):
+        if not nodes: break
+        obj = nodes.pop()
+        if isinstance(obj, dict):
+            yield {''.join(c for c in k.lower() if c.isalnum()):v for k,v in obj.items() if isinstance(k,str)}
+            nodes.extend(obj.values())
+        elif isinstance(obj,list):
+            nodes.extend(obj)
+        elif isinstance(obj,str) and len(obj)<2_000_000 and obj.lstrip().startswith(('{','[')):
+            try: nodes.append(json.loads(obj))
+            except (ValueError,RecursionError): pass
+
+
+def parse_date(value):
+    if not isinstance(value,str): return None
+    value=value.strip()
+    for fmt in ('%Y-%m-%d','%d-%m-%Y','%d-%b-%Y','%d %b %Y','%d-%b-%y','%Y%m%d'):
+        try: return dt.datetime.strptime(value,fmt).date()
+        except ValueError: pass
+    try: return dt.datetime.fromisoformat(value.replace('Z','+00:00')).date()
+    except ValueError: return None
+
+
+def quality(result):
+    import math
+    groups = [('open','o','openprice'),('high','h','highprice'),('low','l','lowprice'),('close','c','closeprice','closingprice'),('volume','v','totaltradedquantity','tottrdqty','tradedquantity')]
+    valid=invalid=0; dates=set(); keys=set()
+    for obj in objects(result):
+        vals=[next((obj[k] for k in g if k in obj),None) for g in groups]
+        if any(v is None for v in vals): continue
+        try:
+            o,h,l,c,v=(float(str(x).replace(',','')) for x in vals)
+            ok=all(math.isfinite(x) for x in (o,h,l,c,v)) and min(o,h,l,c)>0 and l<=min(o,c)<=max(o,c)<=h and v>=0
+        except (TypeError,ValueError,OverflowError): ok=False
+        if not ok: invalid+=1; continue
+        valid+=1
+        for k in ('date','tradedate','tradingdate','timestamp','tradingsession','datetime','chttimestamp','fhbdate'):
+            d=parse_date(obj.get(k))
+            if d is not None: dates.add(d); keys.add(k); break
+    today=dt.datetime.now(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()
+    # Weekday benchmark only; holidays and special sessions require exchange calendar verification.
+    expected=today-dt.timedelta(days=1)
+    while expected.weekday()>=5: expected-=dt.timedelta(days=1)
+    latest=max(dates) if dates else None
+    return {'valid_row_objects':valid,'invalid_row_objects':invalid,'distinct_parseable_dates':len(dates),
+            'latest_session_detected':latest.isoformat() if latest else None,
+            'date_keys':sorted(keys),'previous_weekday_reference':expected.isoformat(),
+            'calendar_days_since_latest':(today-latest).days if latest else None,
+            'freshness_status':('date_unverified' if not latest else 'future_date' if latest>today else 'at_or_after_previous_weekday' if latest>=expected else 'older_than_previous_weekday_verify_calendar'),
+            'calendar_verified':False}
+
+
+def bulk_test(c, tools, report):
+    # Exactly one small read-only request, and only when the live schema is explicit.
+    tool=next((t for t in tools if isinstance(t,dict) and t.get('name')=='get_bulk_quote'),None)
+    report['bulk_sample']='not_run_tool_missing'
+    if not tool: return
+    schema=tool.get('inputSchema',{}); props=schema.get('properties',{}); required=schema.get('required',[])
+    report['bulk_input_schema']={ 'required':required, 'properties':{k:{a:v[a] for a in ('type','description','items','minItems','maxItems') if a in v} for k,v in props.items() if isinstance(v,dict)}}
+    symbols=['RELIANCE','TCS','INFY']; args={}
+    for k,v in props.items():
+        if not isinstance(v,dict) or k.lower().replace('_','') not in ('symbols','tickers','stocksymbols','symbollist','symbol'):
+            continue
+        if v.get('type')=='array' and v.get('items',{}).get('type')=='string' and v.get('minItems',0)<=3<=v.get('maxItems',3):
+            args[k]=symbols; break
+        if v.get('type')=='string' and 'comma' in str(v.get('description','')).lower():
+            args[k]=','.join(symbols); break
+    if not args or any(k not in args for k in required):
+        report['bulk_sample']='not_run_schema_unknown'; return
+    report['bulk_sample_request']=args
+    try:
+        response=c.rpc('tools/call',{'name':'get_bulk_quote','arguments':args})
+        if response.get('isError'):
+            report['bulk_sample']='tool_error'; return
+        report['bulk_sample']='response_received' if response.get('content') or response.get('structuredContent') else 'empty_response'
+        matched=set(); rows=set()
+        for obj in objects(response):
+            symbol=next((obj[k] for k in ('symbol','ticker','stocksymbol','tradingsymbol') if isinstance(obj.get(k),str)),None)
+            if symbol and symbol.upper() in symbols:
+                matched.add(symbol.upper())
+                if all(any(k in obj for k in g) for g in [('open','o','openprice'),('high','h','highprice'),('low','l','lowprice'),('close','c','closeprice','closingprice'),('volume','v','totaltradedquantity','tottrdqty','tradedquantity')]): rows.add(symbol.upper())
+        report['bulk_validation']={'requested_symbols':len(symbols),'explicit_symbol_matches':len(matched),'symbols_with_ohlcv_fields':len(rows),'quality':quality(response)}
+    except Exception as e:
+        report['bulk_sample']='request_failed'; report['bulk_sample_error']=safe_error(e)
 
 
 def safe_error(e):
