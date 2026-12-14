@@ -34,6 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: python3 scripts/test_nse_ingest.py
       - run: python3 scripts/test_eod.py
   deploy:
     needs: test
