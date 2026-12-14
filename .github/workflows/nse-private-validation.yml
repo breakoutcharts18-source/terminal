@@ -1,0 +1,42 @@
+name: NSE private live validation
+on:
+  push:
+    branches: [nse-private-live-validation]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline regression tests
+        run: |
+          python3 scripts/test_nse_ingest.py
+          python3 scripts/test_eod.py
+      - name: Limited live validation (no data publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf 'RELIANCE\nTCS\nINFY\n' > "$tmp/symbols"
+          python3 scripts/nse_ingest.py --symbols "$tmp/symbols" --output "$tmp/input.json" --months 24 --max-requests 3 --allow-private-use
+          EOD_MIN_SYMBOLS=3 node scripts/build_eod.mjs index.html "$tmp/input.json" "$tmp/site/eod"
+          cp index.html "$tmp/site/index.html"
+          python3 scripts/apply_eod.py "$tmp/site/index.html"
+          python3 scripts/apply_theme.py "$tmp/site/index.html"
+          python3 - "$tmp/site" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          j=json.loads((root/'eod/radar.json').read_text())
+          assert j['count']==3
+          for m in j['metrics']:
+              rows=json.loads((root/'eod'/j['version']/'charts'/(m['symbol']+'.json')).read_text())
+              assert len(rows)==m['n'] and rows[-1][0]==m['date'] and rows[-1][4]==m['close']
+          print('Live snapshot and chart consistency checks passed; no market data uploaded.')
+          PY
