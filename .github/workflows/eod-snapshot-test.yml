@@ -1,0 +1,25 @@
+name: EOD snapshot regression
+on:
+  push:
+    branches: [eod-server-migration]
+    paths:
+      - index.html
+      - scripts/build_eod_snapshot.mjs
+      - .github/workflows/eod-snapshot-test.yml
+  pull_request:
+    paths:
+      - index.html
+      - scripts/build_eod_snapshot.mjs
+      - .github/workflows/eod-snapshot-test.yml
+permissions:
+  contents: read
+jobs:
+  synthetic-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/build_eod_snapshot.mjs index.html --self-test
