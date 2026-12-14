@@ -25,7 +25,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           printf 'RELIANCE\nTCS\nINFY\n' > "$tmp/symbols"
-          python3 scripts/nse_ingest.py --symbols "$tmp/symbols" --output "$tmp/input.json" --months 24 --max-requests 3 --allow-private-use
+          python3 scripts/nse_ingest.py --symbols "$tmp/symbols" --output "$tmp/input.json" --months 24 --max-requests 18 --allow-private-use
           EOD_MIN_SYMBOLS=3 node scripts/build_eod.mjs index.html "$tmp/input.json" "$tmp/site/eod"
           cp index.html "$tmp/site/index.html"
           python3 scripts/apply_eod.py "$tmp/site/index.html"
