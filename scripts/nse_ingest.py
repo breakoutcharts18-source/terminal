@@ -87,8 +87,24 @@ def main():
         count+=1
         result=client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':args.months if len(old)<274 else 1,'endDate':'today'}})
         new=rows(result,symbol,today)
+        print('History response: %s, %d distinct sessions, %s to %s' % (symbol,len(new),new[0][0],new[-1][0]))
         if old and new[-1][0]<old[-1][0]: raise ValueError('Older history refused')
+        # Some MCP responses cap the number of sessions even for a long month request.
+        # Request earlier windows only when necessary, with bounded calls and progress checks.
         merged={r[0]:r for r in old}; merged.update({r[0]:r for r in new})
+        cutoff=today-dt.timedelta(days=round(args.months*30.4375))
+        for page in range(5):
+            earliest=dt.date.fromisoformat(min(merged))
+            if len(merged)>=274 and earliest<=cutoff+dt.timedelta(days=10): break
+            if earliest<=cutoff+dt.timedelta(days=10): break
+            if count>=args.max_requests: break
+            count+=1
+            end=(earliest-dt.timedelta(days=1)).isoformat()
+            time.sleep(args.delay)
+            earlier=rows(client.rpc('tools/call',{'name':'get_stock_history','arguments':{'symbol':symbol,'months':args.months,'endDate':end}}),symbol,today)
+            print('Earlier response: %s, %d sessions, %s to %s' % (symbol,len(earlier),earlier[0][0],earlier[-1][0]))
+            if earlier[-1][0]>=earliest.isoformat(): raise ValueError('Historical pagination did not respect endDate')
+            merged.update({r[0]:r for r in earlier})
         data[symbol]=[merged[k] for k in sorted(merged)][-730:]
         atomic(args.output,payload)
         time.sleep(args.delay)
