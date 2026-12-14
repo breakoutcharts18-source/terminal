@@ -1,0 +1,31 @@
+name: Mobile upgrade preview
+on:
+  push:
+    branches: [server-side-eod-upgrade]
+    paths:
+      - index.html
+      - scripts/build_mobile_preview.py
+      - .github/workflows/mobile-preview.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and validate preview
+        run: |
+          python3 scripts/build_mobile_preview.py index.html /tmp/terminal-preview.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          s=Path('/tmp/terminal-preview.html').read_text()
+          assert "button.textContent='Cancel sync'" in s
+          assert "navigator.connection?.saveData" in s
+          for i,m in enumerate(re.finditer(r'<script\b([^>]*)>(.*?)</script>',s,re.S)):
+              if 'application/json' in m[1] or 'src=' in m[1]: continue
+              Path(f'/tmp/terminal-check-{i}.js').write_text(m[2])
+          PY
+          for f in /tmp/terminal-check-*.js; do node --check "$f"; done
