@@ -72,7 +72,8 @@ jobs:
           trap 'rm -f "$input"' EXIT
           curl --fail --silent --show-error --proto '=https' --max-time 180 --max-filesize 250000000 "$EOD_INPUT_URL" -o "$input"
           node scripts/build_eod.mjs index.html "$input" _site/eod
-          python3 scripts/apply_eod.py _site/index.html
+      - name: Activate server sync client (no legacy TejHQ fallback)
+        run: python3 scripts/apply_eod.py _site/index.html
       - name: Preserve theme patch
         run: python3 scripts/apply_theme.py _site/index.html
       - uses: actions/upload-pages-artifact@v3
