@@ -1,0 +1,41 @@
+name: NSE health and Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - 'data/**'
+      - scripts/nse_health.py
+      - .github/workflows/nse-pages.yml
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Build site and run limited connection diagnostic
+        shell: bash
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+          if [ -d data ]; then cp -a data _site/data; fi
+          if [ -f nse-test.html ]; then cp nse-test.html _site/nse-test.html; fi
+          python3 scripts/nse_health.py _site/nse-health.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Publish same-origin site
+        id: deployment
+        uses: actions/deploy-pages@v4
