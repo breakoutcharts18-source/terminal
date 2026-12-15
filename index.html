@@ -118,8 +118,18 @@ async function catchUp(out,base,issues,baseline){
  }
  if(latest!==target)throw Error('Daily API did not reach '+target);return {latest,added,active,sessions,missing,target};
  }
+function archiveFreshEnough(date,out){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)return false;
+ const today=new Date(Date.now()+19800000).toISOString().slice(0,10),age=(Date.parse(today)-Date.parse(date))/86400000;
+ return age>=0&&age<=4&&Object.values(out).every(rows=>!rows.length||rows[rows.length-1][0]<=date);
+}
+function useFreshArchive(date,out,count,active,error){
+ if(!archiveFreshEnough(date,out))throw Error('Daily refresh failed and archive is not current: '+error.message);
+ self.postMessage({status:'Daily refresh unavailable; using validated archive through '+date});
+ return {latest:date,count,active,sessions:0,missing:[],archiveOnly:true};
+}
  self.onmessage=async e=>{try{
- if(e.data.incremental){const {out,base,issues,revision}=e.data.incremental;const r=await catchUp(out,base,issues,false);const delta=Object.create(null);if(r.sessions)for(const [sym,a] of Object.entries(out)){const rows=a.filter(row=>row[0]>base);if(rows.length)delta[sym]=rows;}self.postMessage({delta,revision,bridgeIssues:issues,latest:r.latest,active:r.active,count:r.added,skipped:0,sessions:r.sessions,missing:r.missing,incremental:true});return;}
+ if(e.data.incremental){const {out,base,issues,revision}=e.data.incremental;try{const r=await catchUp(out,base,issues,false);const delta=Object.create(null);if(r.sessions)for(const [sym,a] of Object.entries(out)){const rows=a.filter(row=>row[0]>base);if(rows.length)delta[sym]=rows;}self.postMessage({delta,revision,bridgeIssues:issues,latest:r.latest,active:r.active,count:r.added,skipped:0,sessions:r.sessions,missing:r.missing,incremental:true});return;}catch(err){self.postMessage({status:'Daily refresh unavailable; rebuilding from the validated archive…'});}}
  const {parquetReadObjects}=await import('https://cdn.jsdelivr.net/npm/hyparquet@1.31.5/+esm');
 const {compressors}=await import('https://cdn.jsdelivr.net/npm/hyparquet-compressors@1.1.2/+esm');
 const out=Object.create(null),anchors=Object.create(null);let latest='',count=0,skipped=0;
@@ -138,7 +148,7 @@ self.postMessage({status:'Decoded '+year+' · '+count.toLocaleString()+' valid r
 }
 let active=0;for(const [s,a] of Object.entries(out)){a.sort((a,b)=>a[0].localeCompare(b[0]));const dedup=a.filter((r,i)=>!i||r[0]!==a[i-1][0]);if(dedup[dedup.length-1][0]!==latest)delete out[s];else{const f=anchors[s].factor;out[s]=dedup.map(r=>[r[0],r[1]/f,r[2]/f,r[3]/f,r[4]/f,r[5]]);active++}}
 if(active<100||count<10000)throw Error('Unexpectedly small source coverage; existing database preserved.');
-const bridgeIssues=Object.create(null);const r=await catchUp(out,latest,bridgeIssues,true);self.postMessage({out,latest:r.latest,count:count+r.added,skipped,active:r.active,revision,bridgeIssues,sessions:r.sessions,missing:r.missing});
+const bridgeIssues=Object.create(null);let result;try{const r=await catchUp(out,latest,bridgeIssues,true);result={latest:r.latest,count:count+r.added,active:r.active,sessions:r.sessions,missing:r.missing,archiveOnly:false};}catch(err){result=useFreshArchive(latest,out,count,active,err);}self.postMessage({out,latest:result.latest,count:result.count,skipped,active:result.active,revision,bridgeIssues,sessions:result.sessions,missing:result.missing,archiveOnly:result.archiveOnly});
 }catch(err){self.postMessage({error:err.message||String(err)})}};
 }
 
@@ -168,7 +178,7 @@ async function sync(manual=false){
    metadata=meta;
    if(mode!=='actual'){if(manual||!incremental)setMode('actual');}else{data=actual;if(result.out||result.sessions)scan();}
    const flagged=Object.keys(meta.bridgeIssues).length;
-   status((result.sessions?'Updated ':'Up to date · ')+result.latest+' · '+result.active.toLocaleString()+' stocks','ok');
+   status((result.archiveOnly?'Archive fallback · ':result.sessions?'Updated ':'Up to date · ')+result.latest+' · '+result.active.toLocaleString()+' stocks','ok');
    if(mode==='actual')notice('EOD '+result.latest+' · '+flagged+' continuity flags (excluded from rankings). Recent OHLCV is raw; verify corporate actions.'+(meta.missingWeekdays.length?' Some weekdays had no snapshot (holiday or missing data).':''));
  }catch(e){const cached=localLatest();status(cached?'Using saved '+cached+' · Sync failed':'Sync failed · No saved prices','error');syncInfo.title='Sync failed: '+e.message;notice('EOD refresh failed: '+e.message+(cached?'. Saved prices through '+cached+' retained. Click Sync to retry.':'. No new prices were saved. Click Sync to retry.'));}
  finally{if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);busy=false;button.disabled=false;button.textContent='↻ Sync';prevDisabled.forEach(([el,value])=>{if(el)el.disabled=value});}
