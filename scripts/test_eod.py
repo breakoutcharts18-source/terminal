@@ -39,4 +39,5 @@ with tempfile.TemporaryDirectory() as tmp:
     inp.write_text(json.dumps(data))
     assert subprocess.run(['node','scripts/build_eod.mjs','index.html',str(inp),str(p/'bad')],env=env,capture_output=True).returncode!=0
     run('node','scripts/test_browser_sync.cjs')
+    run('node','scripts/test_yahoo_quotes.cjs')
 print('Synthetic patch and EOD builder checks passed')

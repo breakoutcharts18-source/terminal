@@ -14,5 +14,7 @@ The Node build runs the original indicator calculations, checks latest-session c
 
 The personal browser sync validates the adjusted historical archive before writing it. If the daily catch-up API is unavailable, it may use that archive only when its latest session is no more than four calendar days old and no partial catch-up rows were added. Stale or partially updated histories are rejected, preserving the saved database.
 
+The chart header can also show a selected-symbol Yahoo Finance quote through the personal Cloudflare Worker (`?symbol=SYMBOL.NS`), refreshed every 60 seconds. This request is for the selected symbol only; it does not change chart candles, EOD rankings, or indicators. Quotes may be delayed or unavailable, and the Worker must allow the site origin and return Yahoo chart/quote JSON.
+
 ## Tests
 Synthetic fixture verifies patch integration, JavaScript syntax, builder output, and invalid OHLCV rejection. It is not live NSE, Android, or full-universe verification. On a preview deployment manually check chart navigation, cache persistence, import fallback, theme, mobile sync and a failed refresh before enabling production. The large existing MCapital payload is unchanged.
