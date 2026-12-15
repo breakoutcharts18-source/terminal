@@ -38,6 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert radar['count']==1 and radar['latest']==days[-1] and radar['metrics'][0]['s200']>0
     assert radar['missingRecords']==0 and radar['failedRecords']==0
     assert radar['qualityStatus']=='validated'
+    assert radar['calendarVerified'] is False
     assert json.loads((p/'eod'/radar['version']/'charts/TEST.json').read_text())==data['data']['TEST']
     data['data']['TEST'][-1][2]=1
     inp.write_text(json.dumps(data))
