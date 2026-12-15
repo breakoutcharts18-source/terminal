@@ -17,6 +17,8 @@ with tempfile.TemporaryDirectory() as tmp:
     run('python3','scripts/apply_theme.py',str(html))
     text=html.read_text()
     assert 'api.tejhq.dev/v1/' not in text and 'id="themeToggle"' in text
+    assert "Switch to server EOD?" not in text
+    assert "Active provider" in text
     for i,m in enumerate(re.finditer(r'<script\b([^>]*)>(.*?)</script>',text,re.S|re.I)):
         if 'application/json' in m[1] or 'src=' in m[1]: continue
         js=p/f'script{i}.js';js.write_text(m[2])
@@ -34,6 +36,8 @@ with tempfile.TemporaryDirectory() as tmp:
     run('node','scripts/build_eod.mjs','index.html',str(inp),str(p/'eod'),env=env)
     radar=json.loads((p/'eod/radar.json').read_text())
     assert radar['count']==1 and radar['latest']==days[-1] and radar['metrics'][0]['s200']>0
+    assert radar['missingRecords']==0 and radar['failedRecords']==0
+    assert radar['qualityStatus']=='validated'
     assert json.loads((p/'eod'/radar['version']/'charts/TEST.json').read_text())==data['data']['TEST']
     data['data']['TEST'][-1][2]=1
     inp.write_text(json.dumps(data))
