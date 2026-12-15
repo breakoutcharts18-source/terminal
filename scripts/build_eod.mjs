@@ -21,7 +21,7 @@ assert(input.data&&typeof input.data==='object'&&!Array.isArray(input.data),'Mis
 const now=new Date(Date.now()+19800000).toISOString().slice(0,10);
 const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d&&d<=now;
 const histories=Object.create(null),metrics=[];
-let latest='';
+let latest='',failedRecords=0,weekdayGapRecords=0;
 for(const [s,rows] of Object.entries(input.data).sort(([a],[b])=>a.localeCompare(b))){
   assert(/^[A-Z0-9&_.-]{1,40}$/.test(s)&&!['__PROTO__','CONSTRUCTOR','PROTOTYPE','.','..'].includes(s),'Invalid symbol');
   assert(Array.isArray(rows)&&rows.length>0&&rows.length<=3000,'Invalid history length: '+s);
@@ -43,12 +43,30 @@ assert(latest&&((Date.parse(now)-Date.parse(latest))/86400000)<=4,'Latest tradin
 const current=metrics.filter(x=>x.date===latest);
 assert(current.length>=minimum&&current.length>=metrics.length*.8,'Insufficient latest-session coverage');
 assert(current.filter(x=>x.n>=274).length>=current.length*.7,'Insufficient history for RS and 21-day RS change');
+const missingRecords=metrics.length-current.length;
+for(const [s,rows] of Object.entries(histories)){
+  let previous=null;
+  for(const row of rows){
+    const date=new Date(row[0]+'T00:00:00Z');
+    if(previous){
+      const cursor=new Date(previous);cursor.setUTCDate(cursor.getUTCDate()+1);
+      while(cursor<date){
+        if(cursor.getUTCDay()>0&&cursor.getUTCDay()<6)weekdayGapRecords++;
+        cursor.setUTCDate(cursor.getUTCDate()+1);
+      }
+    }
+    previous=date;
+  }
+}
+const qualityStatus=missingRecords===0&&weekdayGapRecords===0?'validated':'review-required';
+assert(missingRecords===0,'Latest-session records missing for '+missingRecords+' symbols');
+assert(weekdayGapRecords===0,'Weekday gaps detected: '+weekdayGapRecords+' approximate missing sessions');
 const version=crypto.createHash('sha256').update(JSON.stringify([input.source,input.adjusted,histories])).digest('hex').slice(0,24);
 const target=path.join(outPath,version);
 fs.mkdirSync(path.join(target,'charts'),{recursive:true});
 for(const [s,rows] of Object.entries(histories))fs.writeFileSync(path.join(target,'charts',s+'.json'),JSON.stringify(rows));
 // Browser applies user-specific classification and cross-sectional ranks to these precomputed indicators.
-const snapshot={schema:1,version,source:input.source,adjusted:input.adjusted,latest,generatedAt:new Date().toISOString(),count:metrics.length,metrics};
+const snapshot={schema:1,version,source:input.source,adjusted:input.adjusted,latest,generatedAt:new Date().toISOString(),count:metrics.length,missingRecords,failedRecords,weekdayGapRecords,qualityStatus,metrics};
 const bytes=JSON.stringify(snapshot);
 assert(Buffer.byteLength(bytes)<=8_000_000,'Radar snapshot exceeds size budget');
 fs.writeFileSync(path.join(outPath,'radar.json'),bytes);
