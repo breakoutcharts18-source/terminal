@@ -6,6 +6,16 @@ p = pathlib.Path(sys.argv[1])
 s = p.read_text(encoding='utf8')
 client = pathlib.Path(__file__).with_name('eod_client.js').read_text(encoding='utf8')
 
+# Sync is deliberately one-click: replacing a local import never requires a confirmation dialog.
+client = client.replace(
+    "if(!old&&Object.keys(actual).length&&manual&&!confirm('Switch to server EOD? Local prices and research are retained separately.'))return;",
+    "",
+)
+client = client.replace(
+    "$('dataDetails').textContent='Source: '+remoteSnapshot.source+' · Trading date: '+remoteSnapshot.latest+' · '+remoteSnapshot.count+' symbols · '+(remoteSnapshot.adjusted?'Provider-declared adjusted':'Unadjusted: verify corporate actions')+' · Server radar; charts downloaded individually. Existing local price history remains separate.';",
+    "$('dataDetails').textContent='Source: '+remoteSnapshot.source+' · Active provider · Trading date: '+remoteSnapshot.latest+' · '+remoteSnapshot.count+' symbols · '+(remoteSnapshot.missingRecords||0)+' missing latest sessions · '+(remoteSnapshot.failedRecords||0)+' failed records · '+(remoteSnapshot.adjusted?'Provider-declared adjusted':'Unadjusted: verify corporate actions')+' · '+(remoteSnapshot.qualityStatus||'verified')+' · Server radar; charts downloaded individually. Existing local price history remains separate.';",
+)
+
 def replace(old, new):
     global s
     if s.count(old) != 1:
