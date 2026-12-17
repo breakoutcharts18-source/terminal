@@ -383,9 +383,9 @@ if __name__ == '__main__':
     dest.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(report,indent=2))
     if dest.parent.name=='_site':
-        # The scheduled Pages build also refreshes the public filing index.
+        # Validate the same public research inputs used by the browser.
         try:
             from research import build
-            build(dest.parent/'data'/'disclosures.json')
+            build(dest.parent/'data'/'research-health.json')
         except Exception as exc:
-            print('Filing index unavailable',type(exc).__name__)
+            print('Research check unavailable',type(exc).__name__)

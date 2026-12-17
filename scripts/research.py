@@ -1,125 +1,84 @@
-"""Pull public NSE RSS headlines and filing pointers for the scheduled Pages build."""
+"""Check the public mirror on the scheduled Pages build. Publish integrity metadata only."""
+import csv
 import datetime as dt
-import email.utils
-import html
+import hashlib
+import io
 import json
 import pathlib
 import re
 import sys
-import time
 import urllib.request
-import urllib.parse
-import xml.etree.ElementTree as ET
 
-ROOT = 'https://nsearchives.nseindia.com/content/RSS/'
-PREV = 'https://breakoutcharts18-source.github.io/terminal/data/disclosures.json'
-FEEDS = {
-    'Announcement':'Online_announcements.xml', 'Financial results':'Financial_Results.xml',
-    'Board meeting':'Board_Meetings.xml', 'Shareholding':'Shareholding_Pattern.xml',
-    'Corporate action':'Corporate_action.xml', 'Annual report':'Annual_Reports.xml'
+REPO='SandeepMandhan/ekdost-nse-data'
+ROOT='https://raw.githubusercontent.com/'+REPO+'/'
+FEEDS={
+    'industry':('meta/industry.csv','symbol,industry',300),
+    'events':('events/events.csv','date,symbol,kind,text',1),
+    'pledge':('pledge/pledge.csv','symbol,date,promoter_pct,pledged_pct_of_promoter,pledged_pct_of_total',300),
+    'announcements':('announcements/ann.csv','date,symbol,subject,text,link',500)
 }
-IST = dt.timezone(dt.timedelta(hours=5,minutes=30))
+IST=dt.timezone(dt.timedelta(hours=5,minutes=30))
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
+    def redirect_request(self,*args):
         return None
 
 def get(url):
-    req=urllib.request.Request(url,headers={'User-Agent':'BreakoutCharts-RSS/1.0 (+https://breakoutcharts18-source.github.io/terminal/)'})
-    with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as res:
-        raw=res.read(12000001)
-    if len(raw)>12000000:
-        raise ValueError('input too large')
+    req=urllib.request.Request(url,headers={'User-Agent':'BreakoutCharts-Research/1.0'})
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as res:
+        raw=res.read(24000001)
+    if len(raw)>24000000:
+        raise ValueError('Input too large')
     return raw
 
-def clean(value):
-    return ' '.join(re.sub('<[^>]*>', ' ',html.unescape(str(value or ''))).split())
-
-def url_ok(link):
-    try:
-        u=urllib.parse.urlsplit(link)
-        return u.scheme=='https' and u.hostname in {'nsearchives.nseindia.com','www.nseindia.com','nseindia.com','archives.nseindia.com','www.nseindia.in','nsearchives.nseindia.in'} and not u.username and len(link)<1000
-    except ValueError:
-        return False
-
-def timestamp(value):
-    try:
-        t=email.utils.parsedate_to_datetime(value.replace(' IST',' +0530'))
-    except (ValueError,TypeError,IndexError):
-        try:
-            t=dt.datetime.fromisoformat(value)
-        except ValueError:
-            return ''
-    return (t if t.tzinfo else t.replace(tzinfo=IST)).astimezone(IST).isoformat(timespec='seconds')
-
-def parse(raw,kind):
-    if re.search(br'<!ENTITY|<!DOCTYPE',raw,re.I):
-        raise ValueError('DTD not accepted')
-    root=ET.fromstring(raw)
-    items=root.findall('.//item')
-    out=[]
-    for item in items:
-        fields={el.tag.split('}')[-1].lower():clean(el.text) for el in item}
-        title=fields.get('title','')
-        desc=fields.get('description','')
-        date=timestamp(fields.get('pubdate',''))
-        link=fields.get('link','').replace('http://','https://',1)
-        if not title or not date:
+def check(raw,kind):
+    _,columns,minimum=FEEDS[kind]
+    rows=csv.reader(io.StringIO(raw.decode('utf-8-sig'),newline=''),strict=True)
+    header=next(rows)
+    if header!=columns.split(','):
+        raise ValueError('Unexpected columns')
+    sym=header.index('symbol')
+    date=header.index('date') if 'date' in header else None
+    count=0
+    latest=''
+    for row in rows:
+        if len(row)!=len(header) or not re.fullmatch(r'[A-Z0-9&_.-]{1,40}',row[sym]):
             continue
-        if not url_ok(link):
-            link='https://www.nseindia.com/rss-feed'
-        label=kind
-        if kind=='Announcement':
-            for pattern,name in [(r'concall|transcript|investor meet|earnings call|analyst','Investor update'),
-                                 (r'financial results|quarterly results','Results announcement'),
-                                 (r'order win|order received|receipt of order|bagging of orders','Order update'),
-                                 (r'credit rating','Credit rating'),(r'presentation','Presentation'),
-                                 (r'dividend','Dividend'),(r'acquisition','Acquisition')]:
-                if re.search(pattern,desc,re.I):
-                    label=name
-                    break
-        out.append({'date':date,'kind':label,'title':title[:160],'url':link,'feed':kind})
-    return out,len(items)
-
-def merge(rows,now):
-    floor=(now-dt.timedelta(days=120)).date().isoformat()
-    latest=(now+dt.timedelta(hours=1)).isoformat(timespec='seconds')
-    unique={}
-    for v in rows:
-        if not isinstance(v,dict) or any(not isinstance(v.get(k),str) for k in ('date','kind','title','url','feed')):
-            continue
-        if v['feed'] not in FEEDS or not url_ok(v['url']) or not floor<=v['date']<=latest:
-            continue
-        unique[v['date'],v['title'],v['url'],v['feed']]=v
-    return [unique[k] for k in sorted(unique,reverse=True)[:18000]]
+        if date is not None:
+            try:
+                stamp=dt.date.fromisoformat(row[date]).isoformat()
+            except ValueError:
+                continue
+            latest=max(stamp,latest)
+        count+=1
+    if count<minimum:
+        raise ValueError('Coverage too small')
+    return {'rows':count,'latest':latest,'sha256':hashlib.sha256(raw).hexdigest()}
 
 def build(dest):
-    now=dt.datetime.now(IST)
+    now=dt.datetime.now(IST).isoformat(timespec='seconds')
+    result={'schema':2,'checked':now,'feeds':{}}
     try:
-        prev=json.loads(get(PREV))
-        if prev.get('schema')!=1 or not isinstance(prev.get('rows'),list):
-            raise ValueError('No archive')
-    except Exception:
-        prev={}
-    rows=prev.get('rows',[])
-    status={}
-    for kind,name in FEEDS.items():
-        time.sleep(.35)
-        try:
-            raw=get(ROOT+name)
-            entries,n=parse(raw,kind)
-            print('RSS',kind,len(entries),'of',n,'items',json.dumps(entries[:1])[:340])
-            if not entries:
-                raise ValueError('No dated items')
-            rows.extend(entries)
-            status[kind]={'ok':True,'rows':len(entries),'latest':max(e['date'] for e in entries)}
-        except Exception as exc:
-            print('RSS',kind,type(exc).__name__,str(exc)[:85])
-            status[kind]={'ok':False,'latest':prev.get('feeds',{}).get(kind,{}).get('latest')}
-    result={'schema':1,'checked':now.isoformat(timespec='seconds'),'feeds':status,'rows':merge(rows,now)}
+        rev=json.loads(get('https://api.github.com/repos/'+REPO+'/commits/main'))['sha']
+        if not re.fullmatch('[a-f0-9]{40}',rev):
+            raise ValueError('Bad revision')
+        result['revision']=rev
+        status=json.loads(get(ROOT+rev+'/status.json'))
+        result['updated']=status['updated']
+        result['session']=json.loads(get(ROOT+rev+'/meta/latest.json'))['date']
+        for k,(path,_,_) in FEEDS.items():
+            try:
+                meta=check(get(ROOT+rev+'/'+path),k)
+                meta['ok']=status['parts'].get(k)=='ok'
+                result['feeds'][k]=meta
+                print('Research feed',k,meta['rows'],'dated through',meta['latest'],'source ok',meta['ok'])
+            except Exception as exc:
+                print('Research feed',k,'unavailable',type(exc).__name__)
+    except Exception as exc:
+        print('Research revision unavailable',type(exc).__name__)
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')
-    print('RSS archive',len(result['rows']),'headlines')
+    print('Research feed validation',len(result['feeds']),'of',len(FEEDS),'prices through',result.get('session'))
 
 if __name__=='__main__':
     build(pathlib.Path(sys.argv[1]))
