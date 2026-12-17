@@ -28,9 +28,16 @@
 .liveResearch .feedLine p{margin:3px 0}
 .liveResearch a,.desk #tape a{color:var(--key);text-decoration:none;font-weight:560}
 .liveResearch a:hover,.desk #tape a:hover{text-decoration:underline}
-.desk #researchBody .annualMore.providerAuto{border:1px solid var(--edge);border-radius:8px;padding:9px;margin-bottom:15px;background:var(--pane)}
-.providerAuto summary{font-size:12px;cursor:pointer;font-weight:600;color:var(--key)}
-.desk .tradingview-widget-container iframe{border:0;width:100%;display:block}
+.desk #researchBody .reportRow,.desk #researchBody .reportNotice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.desk #researchBody .reportRow{margin:10px 0;font-size:13px;color:var(--fg);overflow-wrap:anywhere}
+.desk #researchBody .reportRow a,.desk .liveResearch a{display:inline-block;white-space:nowrap;color:var(--key);font-size:12px;font-weight:600;text-decoration:none}
+.desk #researchBody .reportRow a:hover{text-decoration:underline}
+.desk #researchBody .reportNotice{margin:8px 0;padding:9px 10px;border-radius:6px;background:var(--pad);color:var(--faint);font-size:12px;line-height:1.4}
+.desk #researchBody .reportNotice span{flex:1;overflow-wrap:anywhere}
+.desk #researchBody .reportNotice button{font-size:12px;padding:6px 9px}
+.desk #researchBody .reportSource{margin:0 0 12px;color:var(--faint);font-size:11px}
+.companyReports,.companyReports>div,#storyMount .storyBlock{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.companyReports .annualCard{margin-top:12px}
 @media(min-width:761px) and (max-width:1200px){
  .desk header{gap:7px;padding:0 8px}.desk header #mode:not(.demo){display:none}
  .desk #deskNav button{font-size:11px;padding:6px 7px}.desk header .toolbar button{padding:7px}

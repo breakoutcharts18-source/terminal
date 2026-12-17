@@ -21,30 +21,27 @@ def install(html,remote):
     swap("window.studio?.market();filter();","window.studio?.market();window.marketStudies?.market();window.autoResearch?.refresh();window.swingPanel?.capture();filter();")
     swap("download.hidden=false;download.onclick=()=>{","""results.insertAdjacentHTML('beforeend',window.marketStudies?.simulated(logs,data)||'');
         download.hidden=false;download.onclick=()=>{""")
-    # The finance panel prefers provider-rendered figures and time-stamped filings.
+    # A provider frame cannot reliably tell us whether it displayed a stock.
+    # Keep all reports native, even if the network or an external site is down.
+    def section(start,end,replacement):
+        a=html.index(start)
+        b=html.index(end,a)
+        swap(html[a:b],replacement+'\n')
+    section('function addWidget(', '// Annual-report research:', '')
+    section('function annualWidget(', '// Native quarterly pilot:', '')
+    section("const source=e('a','Company research ↗')", "const imp=e('button','Import earnings JSON')",
+            "$('financeMount').append(financeHost);")
+    section(" const slug='NSE-'+encodeURIComponent(sym||'');source.href=",
+            " const k=(active?sym:'demo')", '')
     swap("const hasMcapital=renderMcapital(root,sym);","""const auto=e('div');root.append(auto);window.autoResearch?.panel(auto,sym,'story');
+ root.append(researchBar(sym+' business',sym,true));
  const hasMcapital=renderMcapital(root,sym);""")
-    swap("const native=e('div'),widget=e('div');host.append(native,widget);","""const native=e('div'),widget=e('div'),auto=e('div');host.append(auto,widget,native);
- window.autoResearch?.panel(auto,sym,'finance');
- native.append(e('p','Reference tables · see dates below','qMeta'));""")
-    swap("summary=e('summary','More financials');","summary=e('summary','Financials · TradingView');details.classList.add('providerAuto');")
-    swap("details.addEventListener('toggle',loadFallback);","""details.addEventListener('toggle',loadFallback);
- details.open=true;
- if('IntersectionObserver' in window){
-   const observe=new IntersectionObserver(entries=>{
-     if(!host.contains(details)||loaded){observe.disconnect();return}
-     if(entries.some(v=>v.isIntersecting)){loadFallback();observe.disconnect()}
-   });
-   observe.observe(details);
-   const dispose=new MutationObserver(()=>{if(!host.contains(details)){observe.disconnect();dispose.disconnect()}});
-   dispose.observe(host,{childList:true});
- }else loadFallback();""")
-    # Keep third-party embeds in an opaque origin, outside browser research storage.
-    swap("outer.append(script)}","""const frame=e('iframe');
- frame.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
- frame.referrerPolicy='no-referrer';frame.title=symbol+' '+kind+' · TradingView';frame.height=height-27;
- frame.srcdoc='<!doctype html><html><head><style>body{margin:0}</style></head><body><div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div>'+script.outerHTML+'</div></body></html>';
- inner.replaceChildren(frame)}""".replace('</body></html>','</body> </html>'))
+    section("  overview.append(e('p','Loading company profile…'", " if(r){const start=root.children.length;",
+            "  profileReport(overview,sym);\n }")
+    section(" const native=e('div'),widget=e('div');host.append(native,widget);",
+            ' },220);', " companyReports(host,sym);")
+    swap('function refreshProvider(){',read('research_panels.js')+'\nfunction refreshProvider(){')
+    swap('activityCache.set(sym,p);', 'activityCache.set(sym,p);p.then(r=>{if(!r&&activityCache.get(sym)===p)activityCache.delete(sym)});')
     swap("window.breakoutsV07={adaptCli,mergeRecord};","""window.breakoutsV07={adaptCli,mergeRecord};
  let lastProviderCheck=Date.now();
  function refreshResearch(){

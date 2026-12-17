@@ -128,13 +128,14 @@
         const dates=a?'Source run '+a.updated+(a.latest?' · '+(k==='events'?'Furthest event ':'Newest item ')+a.latest:''):'';
         return line(labels[k],info,(issues[k]?issues[k]+(a?' · Retained cache · ':''):'')+dates);
       }).join('')}
-      ${line('Financials','TradingView · provider coverage','Loads when you open Research. Check the reporting period.')}
+      ${line('Financials','Quarterly and annual reports','Dated figures appear in Research. TradingView opens separately.')}
       ${line('Annual statements and activities','Phddata · where covered','Fetched by symbol. The fiscal year is shown on each record.')}
       ${line('MCapital tables and notes','Dated reference only','Original export dates apply. Excluded from the automatic price studies.')}
       <p>Research checks every 30 minutes while the terminal is visible in actual mode. The source publishes on its own schedule. ${localOnly?'Storage is unavailable. Data may last only for this session.':''}</p>
       <p>Announcements, dates, sectors and pledges use the <a href="https://github.com/SandeepMandhan/ekdost-nse-data" target="_blank" rel="noopener noreferrer">EkDost mirror ↗</a>. Confirm changes against the exchange filings. The scheduled build checks file integrity and never receives browser records.</p>`;
   }
-  window.autoResearch={panel,health,refresh,sector:s=>row('industry',s)[0]?.name};
+  window.autoResearch={panel,health,refresh,sector:s=>row('industry',s)[0]?.name,
+    reportCache:(key,value)=>key.startsWith('report:1:')?cached(key,value):Promise.resolve()};
   addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,300000);
   setTimeout(refresh,500);
 })();

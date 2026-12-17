@@ -110,13 +110,54 @@ smoke = r"""
      await until(()=>window.autoResearch.sector('TEST')==='Test industry','Auto sector missing');
      const targetPanel=document.createElement('div');
      await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Earnings call')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
-     window.fetch=originalFetch;
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
      click('swingTab');
      check(!filtered.length&&$('scSave').disabled&&includes('scStatus','Sync'),'Stale Swing results');
      click('scReview');
      check(includes('scOutcomes','No saved lists'),'Demo archive leaked into actual mode');
      click('scClose');click('allTab');
+     // Simulated prices, the bundled ROSSARI reference data and controlled network failures.
+     let available=false,release;
+     window.fetch=async (url,opts)=>{
+       const uri=String(url);
+       if(uri.endsWith('/annual/ROSSARI.json')&&available)
+         return Response.json({s:'ROSSARI',years:[2024,2025],b:{standalone:{o:[],k:{revenue:[120,150],profit:[5,7]}}}});
+       if(uri.endsWith('/annual/SLOW.json'))return new Promise(resolve=>{release=resolve});
+       if(uri.endsWith('/data/c/ROSSARI.json')&&available)
+         return Response.json({symbol:'ROSSARI',years:{'2024-2025':{A:[{r:[['Product/Service','% of total Turnover'],['Sample activity','70']]}]}}});
+       return new Response('',{status:503});
+     };
+     for(const s of ['ROSSARI','SLOW','NOFEED'])actual[s]=actual.TEST.map(row=>[...row]);
+     setMode('actual');
+     const researchTab=key=>document.querySelector('[data-research="'+key+'"]').click();
+     window.studio.view('research');researchTab('finance');select('ROSSARI');
+     const hasFrame=()=>document.querySelector('#researchBody iframe,#researchBody .tradingview-widget-container');
+     await until(()=>includes('providerV07','Annual statements unavailable'),'Missing financial fallback');
+     check(includes('providerV07','Quarterly performance')&&includes('providerV07','Rossari Biotech')&&!hasFrame(),'ROSSARI financials hidden');
+     check($('providerV07').querySelector('.reportRow a').href.endsWith('/NSE-ROSSARI/financials-overview/'),'TradingView financial link');
+     check($('providerV07').querySelector('.qCard').getBoundingClientRect().height>40,'Quarterly card collapsed');
+     check($('researchBody').scrollWidth<=$('researchBody').clientWidth+2,'Financials horizontal overflow');
+     available=true;
+     $('providerV07').querySelector('.reportNotice button').click();
+     await until(()=>includes('providerV07','Annual performance'),'Annual retry failed');
+     available=false;
+     researchTab('story');
+     await until(()=>includes('storyMount','Business profile unavailable'),'Missing profile fallback');
+     check(!hasFrame()&&$('storyMount').querySelector('.reportRow a').href.endsWith('/NSE-ROSSARI/'),'Profile fallback frame or bad link');
+     available=true;
+     $('storyMount').querySelector('.reportNotice button').click();
+     await until(()=>includes('storyMount','Sample activity'),'Business retry failed');
+     available=false;
+     researchTab('finance');select('SLOW');
+     await until(()=>!!release,'Delayed company request not started');
+     select('NOFEED');
+     release(Response.json({s:'SLOW',years:[2025],b:{standalone:{o:[],k:{revenue:[100]}}}}));
+     await until(()=>includes('providerV07','Annual statements unavailable for NOFEED'),'Missing unavailable state');
+     check(!hasFrame()&&!includes('providerV07','Annual performance')&&includes('providerV07','No quarterly figures'),'Previous company leaked into empty view');
+     researchTab('story');select('ROSSARI');
+     await until(()=>includes('storyMount','Sample activity'),'Cached business data lost');
+     window.fetch=originalFetch;
+     window.studio.view('scan');select('TEST');
      if(innerWidth>1000){await checkRecovery();return}
      await send('PASS '+innerWidth);
      return;
