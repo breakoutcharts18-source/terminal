@@ -48,5 +48,7 @@ assert "</body></html>" in body
 body=body.replace("</body></html>", """<script>(()=>{const b=document.getElementById('themeToggle');if(!b)return;function sync(){const dark=document.documentElement.dataset.theme==='dark';b.textContent=dark?'☀':'☾';b.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');b.setAttribute('aria-pressed',String(dark))}sync();b.addEventListener('click',()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=next;try{localStorage.setItem('breakouts-theme',next)}catch(e){}sync();document.dispatchEvent(new Event('breakouts-theme-change'))})})();</script></body></html>""",1)
 out=head+sep+body
 assert out.count('id="themeToggle"') == 1 and 0 < len(out)-len(s) < 15000
-p.write_text(out,encoding="utf-8")
+# Common final pass for both personal browser and precomputed EOD modes.
+from apply_swing import install
+p.write_text(install(out),encoding="utf-8")
 print("Dark mode patch applied")

@@ -12,6 +12,12 @@ def run(*args, **kw):
 with tempfile.TemporaryDirectory() as tmp:
     p=pathlib.Path(tmp)
     html=p/'index.html'
+    personal=p/'personal.html'
+    personal.write_bytes(pathlib.Path('index.html').read_bytes())
+    run('python3','scripts/apply_theme.py',str(personal))
+    assert 'id="swingDesk"' in personal.read_text() and 'id="journalBtn"' in personal.read_text()
+    run('node','scripts/test_swing.cjs')
+    run('python3','scripts/test_terminal_ui.py',str(personal))
     html.write_bytes(pathlib.Path('index.html').read_bytes())
     run('python3','scripts/apply_eod.py',str(html))
     run('python3','scripts/apply_theme.py',str(html))
@@ -33,6 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
     env=dict(os.environ,EOD_MIN_SYMBOLS='1')
     run('node','scripts/build_eod.mjs','index.html',str(inp),str(p/'eod'),env=env)
     radar=json.loads((p/'eod/radar.json').read_text())
+    assert radar['metrics'][0]['swing']['hist'][0][0]==days[-1]
     assert radar['count']==1 and radar['latest']==days[-1] and radar['metrics'][0]['s200']>0
     assert json.loads((p/'eod'/radar['version']/'charts/TEST.json').read_text())==data['data']['TEST']
     data['data']['TEST'][-1][2]=1

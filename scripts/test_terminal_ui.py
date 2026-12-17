@@ -1,0 +1,146 @@
+"""Isolated Pages smoke test on CI's preinstalled Chrome. Only synthetic symbols are used."""
+import http.server
+import pathlib
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+
+chrome = shutil.which('google-chrome') or shutil.which('google-chrome-stable')
+if not chrome:
+    if __import__('os').environ.get('GITHUB_ACTIONS') == 'true':
+        raise RuntimeError("Expected Google Chrome on ubuntu-latest")
+    print('Chrome not installed, skipping optional local browser check')
+    sys.exit(0)
+
+# The harness is injected into a temporary test page only, never the published build.
+smoke = r"""
+<script>
+(async () => {
+ const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+ const until=async (f,msg)=>{
+   for(let i=0;i<150;i++){
+     if(f())return;
+     await new Promise(resolve=>setTimeout(resolve,40));
+   }
+   throw Error(msg);
+ };
+ const click=id=>document.getElementById(id).click();
+ const fill=(id,v)=>{
+    const el=document.getElementById(id);
+    el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+ };
+ const includes=(id,part)=>document.getElementById(id)?.textContent.includes(part);
+ const send=body=>fetch('/test-result',{method:'POST',body});
+ try{
+   await until(()=>typeof storageReady!=='undefined'&&storageReady,'Price storage unavailable');
+   check(mode==='demo'&&selected.startsWith('DEMO-'),'Missing demo');
+   check(document.querySelectorAll('#swScans button').length===6,'Missing presets');
+   if(location.hash==='#reload'){
+     click('swGoPlan');
+     check($('sp-capital').value==='100000'&&$('star').textContent==='★','Plans or watchlist lost');
+     check(document.documentElement.dataset.theme==='dark','Theme lost');
+     click('journalBtn');
+     await until(()=>includes('jReport','3 weeks tight'),'Lost trade tags');
+     click('swClose');
+     for(const b of [...$('swScans').children]){
+       b.click();check($('setup').value===b.dataset.kind,'Preset mismatch');
+     }
+     click('clearPreset');
+     actual={TEST:demo[selected].map(row=>[...row])};
+     actual.TEST.at(-1)[0]='2020-01-01';
+     setMode('actual');
+     check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
+     await send('PASS '+innerWidth);
+     return;
+   }
+   check(document.documentElement.scrollWidth<=innerWidth+2,'Page overflow '+document.documentElement.scrollWidth+' at '+innerWidth);
+   document.querySelector('#summary button').click();
+   check(includes('swTitle','Market breadth'),'Breadth did not open');
+   click('swClose');click('swGoPlan');
+   check($('researchPlan').getBoundingClientRect().width>0,'Hidden planner');
+   for(const [key,v] of Object.entries({capital:100000,risk:0.5,cap:20,entry:100,stop:98}))fill('sp-'+key,v);
+   check(includes('spSize','200 shares'),'Position size');
+   fill('sp-limit',99);check($('savePlan').disabled,'Price ceiling ignored');
+   fill('sp-limit',101);click('savePlan');
+   check(includes('spStatus','saved locally'),'Plan save');
+   click('seePlans');
+   check(!$('jHistory').hidden&&includes('jHistory',selected),'Plan history');
+   click('swClose');$('spReplay').open=true;fill('rpKind','three');click('rpRun');
+   check(includes('rpResult','signals'),'Replay failed');
+   click('journalBtn');
+   await until(()=>includes('jReport','Start with your tradebook'),'Journal did not open');
+   const sample=['symbol,isin,trade_date,exchange,segment,trade_type,quantity,price,trade_id,order_id,order_execution_time',
+     'TEST,INE000000001,2026-11-02,NSE,EQ,buy,10,100,1,1,2026-11-02T09:17:00',
+     'TEST,INE000000001,2026-11-03,NSE,EQ,sell,5,110,2,2,2026-11-03T09:18:00',
+     'TEST,INE000000001,2026-11-04,NSE,EQ,sell,5,114,3,3,2026-11-04T09:18:00'].join('\n');
+   const upload=async (file)=>{
+     const list=new DataTransfer();list.items.add(new File([file],'synthetic.csv'));
+     $('jFile').files=list.files;
+     await $('jFile').onchange({target:$('jFile')});
+   };
+   await upload(sample);await upload(sample);
+   check(includes('jMessage','3 duplicates'),'Duplicate detection');
+   await upload(sample.replace(',110,',',120,'));
+   check(includes('jMessage','Conflicting'),'Conflict handling');
+   fill('jBasis','gross');check(includes('jReport','₹120.00'),'Realised P&L');
+   document.querySelector('[data-trade]').click();
+   fill('jSetup','three');click('jSave');
+   await until(()=>includes('jStatus','Saved'),'Tags not saved');
+   click('swClose');click('star');click('themeToggle');
+   location.hash='reload';location.reload();
+ }catch(e){await send('FAIL '+innerWidth+' '+e.message+' '+String(e.stack).slice(0,480))}
+})();
+</script>
+"""
+
+out = queue.Queue()
+site = pathlib.Path(sys.argv[1]).read_text(encoding='utf8')
+site = site.replace('</body></html>',smoke+'</body></html>').encode()
+
+class Page(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path == '/':
+            body = b'<iframe width="1440" height="900" src="/desktop/"></iframe><iframe width="390" height="844" src="/mobile/"></iframe>'
+        elif self.path in ('/desktop/','/mobile/'):
+            body = site
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html;charset=utf-8")
+        self.send_header('Content-Security-Policy',"default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path != '/test-result':
+            self.send_error(404)
+            return
+        msg = self.rfile.read(min(1024,int(self.headers['Content-Length']))).decode()
+        self.send_response(204)
+        self.end_headers()
+        out.put(msg)
+
+with tempfile.TemporaryDirectory() as profile, http.server.ThreadingHTTPServer(('127.0.0.1',0),Page) as server:
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    proc=subprocess.Popen([chrome,'--headless','--disable-dev-shm-usage','--no-first-run','--disable-background-networking',
+                           '--user-data-dir='+profile,'--window-size=1600,1900','http://127.0.0.1:%d/'%server.server_port])
+    try:
+        results=set()
+        for _ in range(2):
+            result=out.get(timeout=35)
+            print(result,flush=True)
+            assert result.startswith('PASS '),result
+            results.add(result)
+        assert results=={'PASS 1440','PASS 390'}
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        server.shutdown()
