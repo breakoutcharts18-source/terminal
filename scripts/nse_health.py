@@ -382,3 +382,10 @@ if __name__ == '__main__':
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(report,indent=2))
+    if dest.parent.name=='_site':
+        # The scheduled Pages build also refreshes the public filing index.
+        try:
+            from research import build
+            build(dest.parent/'data'/'disclosures.json')
+        except Exception as exc:
+            print('Filing index unavailable',type(exc).__name__)
