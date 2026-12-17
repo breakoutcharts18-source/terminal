@@ -1,0 +1,259 @@
+/* A separate research tab. The normal radar filters and watchlist stay intact. */
+(()=>{
+  'use strict';
+  const S=SwingScreen, tabs=$('watchTab').parentElement, radar=tabs.closest('.radarControls');
+  const root='breakouts-swing-v1:'+location.pathname+':';
+  const trends={'50':'Above SMA 50',both:'Above SMA 20 and 50',stack:'Close > SMA 50 > SMA 200',any:'Any trend'};
+  const sorts={rs:'Highest RS',gain:'21-day RS gain',gap:'Closest to pivot',volume:'Highest relative volume'};
+  const groupCopy={
+    all:'A base, pullback or volume breakout. Each stock appears once.',
+    base:'Below the prior 20-day high, with tight closes or a contracting range.',
+    pull:'First test of a moving average, SMA 20 reclaim or pivot retest.',
+    cross:'Fresh pivot cross with at least 1.5× normal volume.',
+    leaders:'All stocks passing your rules, including those without a setup.'
+  };
+  const groupKeys=Object.keys(S.presets);
+  tabs.classList.add('screenTabs');
+  $('watchTab').insertAdjacentHTML('afterend','<button id="swingTab" aria-pressed="false" aria-controls="swingPanel">Swing</button>');
+  $('search').insertAdjacentHTML('afterend',`<div id="swingPanel" class="sw" hidden>
+    <div class="scHeading"><b id="scHeading"></b><button class="sw-link" id="scEdit">Edit rules</button></div>
+    <div id="scGroups" class="sw-scan">${groupKeys.map(k=>`<button id="sc-${k}" data-screen="${k}" title="${groupCopy[k]}">${S.presets[k]}<span></span></button>`).join('')}</div>
+    <div class="scActions"><button class="sw-primary" id="scSave">Save top 10</button><button id="scReview">Review</button></div>
+    <div role="status" id="scStatus"></div>
+  </div>`);
+  $('xStats').insertAdjacentHTML('beforebegin','<div hidden id="swingWhy" class="sw"></div>');
+  const dialog=document.createElement('dialog');
+  dialog.id='screenDialog';dialog.className='sw sw-dialog';
+  dialog.setAttribute('aria-labelledby','scTitle');
+  document.body.append(dialog);
+  function show(title,body,wide=false){
+    dialog.classList.toggle('wide',wide);
+    dialog.innerHTML=`<div class="sw-head"><h2 id="scTitle">${esc(title)}</h2><button id="scClose">Close ×</button></div><div class="sw-main">${body}</div>`;
+    $('scClose').onclick=()=>dialog.close();
+    if(!dialog.open)dialog.showModal();
+  }
+  let active=false,board,oldSearch='',rows,paused,storageWarning='',ruleMode,rules,book;
+  const key=type=>root+mode+':'+type;
+  function read(type){
+    try{return JSON.parse(localStorage.getItem(key(type))||'null')}
+    catch{storageWarning='Browser storage unavailable. Check site settings.';return null}
+  }
+  function write(type,val){
+    try{localStorage.setItem(key(type),JSON.stringify(val));storageWarning='';return true}
+    catch{storageWarning='Could not save in this browser.';return false}
+  }
+  function archive(){
+    const a=read('archive');
+    return Array.isArray(a)?a.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&Array.isArray(x.picks)&&x.picks.every(p=>p&&typeof p.s==='string')):[];
+  }
+  function load(){
+    ruleMode=mode;rules=S.config(read('rules'));book=archive();
+  }
+  function describe(c){
+    return `RS ≥ ${c.rs} · ₹${c.turn} cr+ · ${trends[c.trend]}${c.rising?' · RS rising':''}${c.verified?' · Verified only':''} · ${sorts[c.sort]}`;
+  }
+  function settings(c){
+    const opts=(id,name,o,v)=>`<label>${name}<select id="${id}">${Object.entries(o).map(([k,t])=>`<option value="${k}" ${String(v)===k?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+    const choices=(values,unit='')=>Object.fromEntries(values.map(n=>[n,n+unit]));
+    show('Swing rules',`<div class="sw-kicker">${mode==='demo'?'Synthetic demo':'End of day'} · ${S.presets[c.group]}</div>
+      <div class="sw-fields">
+        ${opts('scRS','Minimum RS rank',choices([70,80,85,90,95]),c.rs)}
+        ${opts('scTurn','20-day avg. turnover (₹)',choices([2,5,10,25,50],' cr'),c.turn)}
+        ${opts('scTrend','Trend',trends,c.trend)}
+        ${opts('scSort','Rank by',sorts,c.sort)}
+      </div>
+      <div class="scChecks">
+        <label><input type="checkbox" id="scRising" ${c.rising?'checked':''}> RS rose over 21 sessions</label>
+        <label><input type="checkbox" id="scVerified" ${c.verified?'checked':''}> Verified equities only</label>
+      </div>
+      <div class="sw-call">${groupCopy[c.group]}<p>All groups require prices of ₹30 or more. Stale rows, flagged history, failed breakouts and closes over 5% past the pivot are excluded.</p></div>
+      <details><summary>How the screen works</summary>
+        <p>RS ranks the loaded universe from 1 to 99 using 3, 6 and 12 month performance weighted 50%, 30% and 20%. A low rank or insufficient history excludes a symbol. Turnover estimates daily closing price × volume.</p>
+        <p>${groupCopy.base} This includes VCP, three tight weeks, power plays, dry and tight bases, and tight or shrinking ranges within 5% below the pivot.</p>
+        <p>${groupCopy.pull} ${groupCopy.cross} The pivot is the highest high of the previous 20 sessions. Volume is compared with the previous 20-session average.</p>
+        <p>Groups can overlap. All setups assigns one primary label per stock, prioritising breakouts, then pullbacks, then bases. All leaders also includes names with no setup. Verify instrument type and corporate actions before drawing conclusions.</p>
+      </details>
+      <div class="sw-row sw-between"><button id="scDefaults">Reset to defaults</button><button class="sw-primary" id="scApply">Apply rules</button></div>`);
+    $('scDefaults').onclick=()=>settings({...S.defaults,group:c.group});
+    $('scApply').onclick=()=>{
+      dialog.close();
+      change({group:c.group,rs:+$('scRS').value,turn:+$('scTurn').value,trend:$('scTrend').value,sort:$('scSort').value,
+        rising:$('scRising').checked,verified:$('scVerified').checked});
+    };
+  }
+  const query=()=>$('search').value.trim().toUpperCase();
+  const current=()=>window.swingUI.session;
+  const blocked=()=>mode==='actual'&&(!current().latest||!!current().stale||!!Swing.fresh(current().latest)||!metrics.some(x=>!x.stale));
+  function saveState(){
+    const {latest}=current(),clock=S.clock(latest,Swing.session);
+    const saved=book.find(x=>x.date===latest);
+    const message=paused?'Sync the latest completed session to resume screening.':
+      saved?'Saved for '+latest+' · Review to track outcomes.':
+      query()?'Clear search to save the full ranking.':
+      !board.list.length?'No matches. Check All leaders or edit the rules.':
+      mode==='demo'?'Synthetic demo · Saved separately in this browser.':
+      !clock.canSave?(clock.opening?'Opening 15 minutes · EOD prices only. ':'')+'Save after the close and before the next 09:15 IST open.':
+      'Save once per session in this browser before the next open.';
+    const canSave=!!latest&&!paused&&!saved&&!query()&&board.list.length>0&&(mode==='demo'||clock.canSave);
+    return {message,saved,canSave,clock};
+  }
+  function status(){
+    const {message,saved,canSave}=saveState();
+    $('scSave').disabled=!canSave;
+    $('scSave').textContent=saved?'Saved ✓':board.list.length?'Save top '+Math.min(board.list.length,10):'Save top 10';
+    $('scReview').textContent='Review'+(book.length?' ('+book.length+')':'');
+    let note='';
+    if(!paused&&query()){
+      const d=board.details.get(query());
+      if(d&&(!d.groups.length&&rules.group!=='leaders'||d.why.length||!filtered.some(x=>x.symbol===query()))){
+        note=query()+' · '+(d.why.join(' · ')||'Outside this group. '+(d.tags.length?d.name:'Leader without a setup.'));
+      }else if(!filtered.length)note='No matches. Enter a full symbol to check its rules.';
+    }
+    $('scStatus').textContent=storageWarning||note||message;
+    $('scStatus').classList.toggle('sw-warning',!!(storageWarning||paused||note));
+  }
+  function stock(){
+    const band=$('swingWhy'),d=active&&board?.details.get(selected);
+    band.hidden=true;
+    if(!d||paused||d.why.length||!filtered.some(x=>x.symbol===selected))return;
+    const x=filtered.find(r=>r.symbol===selected);
+    const unverified=mode==='actual'&&!x.verified;
+    band.innerHTML=`<b>${esc(d.name)}</b><span>RS ${x.rs}</span><span>Pivot ₹${fmt(x.pivot,2)} · ${x.gap>0?'+':''}${fmt(x.gap)}%</span>
+      <button id="scWhy" class="sw-link">Why this stock?</button>`;
+    band.hidden=false;
+    $('scWhy').onclick=()=>show(selected+' · '+d.name,`<div class="sw-kicker">${esc(x.date)} · ${esc(current().view.state)}${mode==='demo'?' · Demo':''}</div>
+      <div class="sw-call">${esc(d.tags.map(t=>t.text).join(' · ')||'Passes the leader rules. No matching setup today.')}</div>
+      <p>${esc(describe(rules))}</p>
+      <div class="sw-fields">${[['RS rank',x.rs],['Change in rank · 21D',fmt(x.rsDelta,0)],['Avg. turnover · 20D','₹'+fmt(x.turn,2)+' cr'],['Relative volume',finite(x.rvol)?fmt(x.rvol,2)+'×':'—'],['Close','₹'+fmt(x.close,2)],['Prior 20D high','₹'+fmt(x.pivot,2)],['SMA 50',fmt(x.s50,2)],['SMA 200',fmt(x.s200,2)]].map(([k,v])=>`<div>${k}<br><strong>${esc(v)}</strong></div>`).join('')}</div>
+      ${d.groups.map(g=>`<p><strong>${S.presets[g]}</strong> · ${groupCopy[g]}</p>`).join('')}
+      ${unverified?'<p class="sw-warning">Instrument type is unverified.</p>':''}<p>End-of-day research only. Review the chart, market breadth and the level that would invalidate the setup.</p>`);
+  }
+  function save(){
+    storageWarning='';
+    book=archive();
+    const {latest,source,view}=current();
+    if(blocked()!==paused||rows!==metrics){filter();return}
+    const {canSave,clock}=saveState();
+    if(canSave&&!storageWarning){
+      const snap=S.freeze(board,latest,view.state,source,clock.stamp);
+      const next=[snap,...book];
+      if(write('archive',next))book=next;
+    }
+    status();
+  }
+  const pct=v=>finite(v)?`<span class="${v>0?'sw-up':v<0?'sw-down':''}">${v>0?'+':''}${fmt(v,2)}%</span>`:v==='check'?'Check':'Pending';
+  function review(){
+    book=archive();
+    const label=mode==='demo'?'Synthetic demo':'End of day';
+    show('Shortlist review',`<div class="sw-row sw-between"><div class="sw-kicker">${label} · This browser</div>
+      ${book.length?`<select aria-label="Saved session" id="scDate">${book.map((x,i)=>`<option value="${i}">${esc(x.date)} · ${S.presets[S.config(x.config).group]}</option>`).join('')}</select>`:''}</div>
+      <div id="scOutcomes"></div>` ,true);
+    if(!book.length){
+      $('scOutcomes').textContent=storageWarning||'No saved lists yet. Save up to ten ranked stocks after a session, then return after 5, 10 and 20 trading days to compare closes.';
+      return;
+    }
+    const {latest,source}=current(), flags=mode==='actual'?metadata.bridgeIssues||{}:{};
+    // Keep results separate from the trade journal. A provider change needs manual review.
+    const evaluate=x=>S.follow(x,x.source===source?data:{},latest||'',Swing.session,flags);
+    const calc=()=>{
+      const x=book[+$('scDate').value],c=S.config(x.config);
+      const {results,summary}=evaluate(x);
+      const sourceChange=x.source!==source;
+      const dates=S.datesAfter(x.date,Swing.session);
+      $('scOutcomes').innerHTML=`<strong>${esc(x.state)} · ${x.picks.length} of ${esc(x.total)} matches</strong>
+        <p>${esc(describe(c))}<br>${esc(x.source)} · Saved ${esc(x.stamp)} IST · Prices through ${esc(latest||'—')}</p>
+        ${sourceChange?'<p class="sw-warning">Source changed. Load the original price history to compare.</p>':''}
+        <div class="sw-metrics scReturns">${summary.map(r=>`<div class="sw-metric"><small>+${r.n} sessions</small><strong>${pct(r.avg)}</strong>
+          <small>${r.count?r.positive+' / '+r.count+' positive':dates[r.n-1]<=latest?'Check prices':esc(dates[r.n-1])}</small></div>`).join('')}</div>
+        <div class="sw-scroll"><table><thead><tr><th>Stock</th><th>Setup</th><th>RS</th><th>Saved close</th><th>+5</th><th>+10</th><th>+20</th></tr></thead>
+        <tbody>${results.map(r=>`<tr><td>${esc(r.s)}</td><td>${esc(r.setup)}</td><td>${esc(r.rs)}</td><td>₹${fmt(r.close,2)}</td>${r.values.map(v=>`<td>${pct(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div id="scBySetup"></div>
+        <p>Each result compares the saved close with a later close. Averages give each valid row equal weight. Actual fills, fees, stops and dividends are outside this study.</p>
+        <p>“Check” means history changed, was flagged or is incomplete. It is excluded from averages. Dates outside 2026 use estimated weekdays. Check corporate actions and small samples before drawing conclusions.</p>`;
+      if(book.length>1){
+        const all=book.map(evaluate),stats=new Map();
+        for(const day of all)for(const row of day.results){
+          if(!stats.has(row.setup))stats.set(row.setup,S.horizons.map(()=>[]));
+          row.values.forEach((v,i)=>{if(finite(v))stats.get(row.setup)[i].push(v)});
+        }
+        $('scBySetup').innerHTML=`<details><summary>Compare setups across ${book.length} saved sessions</summary>
+          <p>Mean change and number of completed observations. Rules may vary. Repeated stocks and overlapping windows count each time.</p>
+          <div class="sw-scroll"><table><thead><tr><th>Primary setup</th><th>+5</th><th>+10</th><th>+20</th></tr></thead>
+          <tbody>${[...stats].map(([name,groups])=>`<tr><td>${esc(name)}</td>${groups.map(v=>`<td>${v.length?pct(mean(v))+' ('+v.length+')':'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+      }
+    };
+    $('scDate').onchange=calc;calc();
+  }
+  const ordinary=filter;
+  filter=function(){
+    if(!active)return ordinary();
+    if(ruleMode!==mode){load();board=null}
+    const stop=blocked();
+    if(!board||rows!==metrics||paused!==stop){
+      rows=metrics;paused=stop;
+      board=S.rank(paused?[]:metrics,rules);
+      for(const g of groupKeys){
+        const b=$('sc-'+g);
+        b.classList.toggle('active',g===rules.group);
+        b.setAttribute('aria-pressed',String(g===rules.group));
+        b.querySelector('span').textContent=paused?'—':board.counts[g];
+      }
+      $('scHeading').textContent=`RS ≥ ${rules.rs} · ₹${rules.turn} cr+`;
+      $('scHeading').title=describe(rules);
+      $('scEdit').textContent='Edit rules';
+    }
+    $('allTab').classList.remove('active');$('watchTab').classList.remove('active');
+    const q=query();
+    filtered=board.list.filter(x=>!q||x.symbol.includes(q)||x.name?.toUpperCase().includes(q));
+    renderList();
+    if(!filtered.some(x=>x.symbol===selected)&&selected!==(filtered[0]?.symbol||''))select(filtered[0]?.symbol||'');
+    stock();status();
+  };
+  function change(next){
+    rules=S.config(next);write('rules',rules);board=null;limit=100;
+    filter();
+    if(filtered.length&&selected!==filtered[0].symbol)select(filtered[0].symbol);
+    $('list').scrollTop=0;
+  }
+  function toggle(on){
+    if(active===on)return;
+    active=on;board=null;limit=100;
+    radar.classList.toggle('swingOn',on);$('swingPanel').hidden=!on;
+    $('swingTab').classList.toggle('active',on);
+    $('swingTab').setAttribute('aria-pressed',String(on));
+    if(on){
+      oldSearch=$('search').value;$('search').value='';watchOnly=false;
+      load();filter();
+      if(filtered.length&&selected!==filtered[0].symbol)select(filtered[0].symbol);
+    }else{
+      $('search').value=oldSearch;
+      $('swingWhy').hidden=true;
+    }
+    $('list').scrollTop=0;radar.scrollTop=0;
+    requestAnimationFrame(draw);
+  }
+  $('swingTab').onclick=()=>toggle(true);
+  for(const id of ['allTab','watchTab','clearPreset','leaderPreset','prePreset'])$(id).addEventListener('click',()=>toggle(false),true);
+  $('scGroups').onclick=e=>{
+    const group=e.target.closest('[data-screen]')?.dataset.screen;
+    if(group)change({...rules,group});
+  };
+  $('scEdit').onclick=()=>settings(rules);
+  $('scSave').onclick=save;
+  $('scReview').onclick=review;
+  window.swingPanel={stock,label:x=>active&&board?.details.get(x.symbol)?.name};
+  function refresh(){
+    if(!active||document.hidden)return;
+    book=archive();
+    if(blocked()!==paused)filter();else status();
+  }
+  window.addEventListener('storage',e=>{if(e.key===key('archive'))refresh()});
+  document.addEventListener('visibilitychange',refresh);setInterval(refresh,30000);
+  function shortcut(){
+    if(location.hash!=='#swing')return;
+    window.studio.view('scan');toggle(true);
+    document.querySelector('.mobiletabs [data-mobile="radar"]')?.click();
+  }
+  window.addEventListener('hashchange',shortcut);
+  if(document.readyState==='complete')shortcut();else window.addEventListener('load',shortcut,{once:true});
+})();

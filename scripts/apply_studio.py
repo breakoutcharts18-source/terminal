@@ -87,4 +87,10 @@ self.postMessage({...next,out,snapshots:[],revision});
     swap('<b class="num">${fmt(x.close,2)}</b>',"${window.studio?.spark(data[x.symbol])||''}"+'<b class="num">${fmt(x.close,2)}</b>')
     swap("const a=makeTable(['Metric','Latest','YoY','QoQ']);","window.studio?.trendCard(card,r);const a=makeTable(['Metric','Latest','YoY','QoQ']);")
     swap('</body></html>', '<script>'+read('chart.js')+'\nwindow.proChart=ChartDesk;</script><script>'+read('studio.js')+'</script></body></html>')
+    swap('</head>', '<style>'+read('screen.css')+'</style><script>'+read('screen.js')+'</script></head>')
+    stage="stage(x)+(x.vcp?' · VCP':x.tight?' · Tight':'')"
+    swap(stage, 'window.swingPanel?.label(x)||('+stage+')')
+    swap('window.studio?.stock()', 'window.studio?.stock();window.swingPanel?.stock()')
+    swap('window.swingUI={market,stock,readFills:', 'window.swingUI={market,stock,get session(){return {view,latest,source,stale}},readFills:')
+    swap('</body></html>', '<script>'+read('screen_ui.js')+'</script></body></html>')
     return html

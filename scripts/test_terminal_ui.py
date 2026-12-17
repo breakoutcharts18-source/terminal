@@ -91,6 +91,11 @@ smoke = r"""
      actual.TEST.at(-1)[0]='2020-01-01';
      setMode('actual');
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
+     click('swingTab');
+     check(!filtered.length&&$('scSave').disabled&&includes('scStatus','Sync'),'Stale Swing results');
+     click('scReview');
+     check(includes('scOutcomes','No saved lists'),'Demo archive leaked into actual mode');
+     click('scClose');click('allTab');
      if(innerWidth>1000){await checkRecovery();return}
      await send('PASS '+innerWidth);
      return;
@@ -102,6 +107,19 @@ smoke = r"""
    check($('xStats').children.length===6,'No snapshot');
    const failed=metrics.find(x=>x.failed);
    check(failed&&!failed.ready&&stage(failed)==='Failed break'&&includes('list','Failed break'),'Contradictory risk label');
+   const initialSymbol=selected;
+   click('swingTab');
+   check(!$('swingPanel').hidden&&!$('swScans').getClientRects().length,'Swing panel layout');
+   check(filtered.length===1&&selected==='DEMO-BETA'&&!$('swingWhy').hidden,'Unexpected shortlist');
+   click('scWhy');check(includes('screenDialog','Prior 20D high'),'Missing screen evidence');click('scClose');
+   fill('search',failed.symbol);check(!filtered.length&&includes('scStatus','Failed breakout'),'Missing exclusion');
+   fill('search','');click('scEdit');fill('scRS','70');click('scApply');click('sc-leaders');
+   check(filtered.length===2&&includes('scHeading','70'),'Rules did not apply');
+   click('scSave');check($('scSave').disabled,'Repeated save possible');
+   click('sc-base');click('scReview');
+   check(includes('scOutcomes','DEMO-DELTA')&&includes('scOutcomes','Pending'),'Saved ranking changed');
+   click('scClose');click('allTab');select(initialSymbol);
+   check($('swingPanel').hidden&&filtered.length>2,'Radar not restored');
    for(const tf of ['W','M','D']){
      tool('[data-tf="'+tf+'"]');
      await until(()=>$('chart').getAttribute('aria-label').includes(' '+tf+' '),'Timeframe did not render '+tf);
