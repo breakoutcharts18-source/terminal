@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '30 13 * * 1-5' # 19:00 IST; provider must deliver final EOD
+    - cron: '45 2 * * 1-5' # 08:15 IST; check overnight filings and late closes
   pull_request:
     branches: [main]
     paths:
@@ -102,6 +103,9 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # Upload finalization can precede visibility to the artifact listing used by Pages.
+      - name: Allow the Pages artifact to appear in the deployment index
+        run: sleep 15
       - name: Publish only after successful build
         id: deployment
         uses: actions/deploy-pages@v4
