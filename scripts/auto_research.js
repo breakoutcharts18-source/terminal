@@ -5,7 +5,7 @@
   const root='https://raw.githubusercontent.com/SandeepMandhan/ekdost-nse-data/';
   const files=Object.keys(kit.specs);
   const today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
-  let checkTime=0,busy=false,manifest,cache,localOnly=false;
+  let checkTime=0,busy=false,manifest,cache,localOnly=false,documents=new Map(),loadedArchive=false;
   const cached=async(kind,value)=>{
     try{
       cache??=await new Promise((resolve,reject)=>{
@@ -69,9 +69,20 @@
     if(busy||document.hidden||mode!=='actual'||Date.now()-checkTime<30*60000)return;
     busy=true;checkTime=Date.now();
     try{
+      if(!loadedArchive){
+        const previous=await cached('call-documents-v1');
+        if(previous instanceof Map)documents=previous;
+        loadedArchive=true;
+      }
       for(const k of files)if(!feeds[k]){
         const old=await cached(k);
-        if(old?.bySymbol instanceof Map&&old.count)apply(k,old);
+        if(old?.bySymbol instanceof Map&&old.count){
+          apply(k,old);
+          if(k==='announcements'&&!documents.size){
+            documents=kit.remember(documents,old,today());
+            await cached('call-documents-v1',documents);
+          }
+        }
       }
       paint();
       const [status,info]=await Promise.all([json(root+'main/status.json').catch(()=>null),json('./data/research-health.json').catch(()=>null)]);
@@ -90,7 +101,12 @@
           try{
             const next=await loadBatch(kind,revision,proof,stamp);
             if(!kit.accept(kind,feeds[kind],next))throw Error('Incomplete or older feed');
-            apply(kind,next);await cached(kind,next);delete issues[kind];break;
+            apply(kind,next);await cached(kind,next);
+            if(kind==='announcements'){
+              documents=kit.remember(documents,next,today());
+              await cached('call-documents-v1',documents);
+            }
+            delete issues[kind];break;
           }catch(e){issues[kind]=e.message}
         }
         paint();
@@ -100,22 +116,53 @@
   const showDate=k=>feeds[k]?.updated||'Unavailable';
   const notice=k=>issues[k]?' · Check source':stale(feeds[k]?.updated)?' · Older source':'';
   function panel(node,sym,scope='finance'){
+    const same=node.dataset.liveResearch===sym&&node.dataset.scope===scope;
+    const open=same?[...node.querySelectorAll('details[open]')].map(d=>d.dataset.section):[];
+    const previous=same&&node.querySelector('[data-type]')?.value;
     node.dataset.liveResearch=sym;node.dataset.scope=scope;node.className='liveResearch sw';
     const events=row('events',sym).filter(x=>x.date>=today()),posts=row('announcements',sym),pledge=row('pledge',sym)[0];
-    const details=(r,full)=>`<div class="feedLine"><time>${esc(r.date)}</time> <b>${esc(r.subject)}</b> ${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">NSE ↗</a>`:''}${full&&r.text?`<p>${esc(r.text)}</p>`:''}</div>`;
-    const earnings=posts.filter(x=>/financial results|earnings|concall|analyst|presentation|transcript/i.test(x.subject+' '+x.text));
-    const list=scope==='story'?posts:earnings;
+    const business=scope==='story';
+    const calls=kit.calls(posts,documents.get(sym)||[],window.businessStoryEngine?.mcapRows(sym)||[]);
+    const filing=(r,label='NSE')=>r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`:'';
+    const details=(r,full)=>`<div class="feedLine"><time>${esc(r.date)}</time> <b>${esc(r.subject)}</b> ${filing(r)}${full&&r.text?`<p>${esc(r.text)}</p>`:''}</div>`;
+    const rows=posts.map(r=>({...r,type:kit.category(r)}));
+    const list=business?rows.filter(r=>!kit.callTypes.includes(r.type)):rows.filter(r=>r.type==='Results'||kit.callTypes.includes(r.type));
+    const transcript=calls.find(r=>r.type==='Transcript'&&r.link);
+    const other=calls.filter(r=>r!==transcript);
+    const doc=r=>`<div class="feedLine callDoc"><div class="callHead"><b>${esc(r.type)}</b>${filing(r,'Open filing')}</div>
+      <small>Filed ${esc(r.date)} · ${esc(r.origin==='Snapshot'?'MCapital snapshot':r.origin)}</small>
+      <p>${esc(r.text||r.subject)}</p>${r.note?`<p class="snapshotNote"><strong>MCapital · AI note, Dec 2026</strong><br>${esc(r.note)}</p>`:''}</div>`;
+    const library=`<section class="callLibrary"><h4>Concalls & presentations</h4>
+      ${transcript?doc(transcript):'<p>No linked transcript in the available filings.</p>'}
+      ${other.slice(0,transcript?1:2).map(doc).join('')}
+      ${other.length>(transcript?1:2)?`<details data-section="calls"><summary>More call filings (${other.length-(transcript?1:2)})</summary>${other.slice(transcript?1:2).map(doc).join('')}</details>`:''}
+      <small>Filing dates can differ from call dates. Check the original for guidance.</small></section>`;
+    const groups=[...new Set(list.map(r=>r.type))].sort();
     const state=busy?'Checking feeds…':!feeds.announcements?'Announcements unavailable':showDate('announcements')+notice('announcements');
     const val=n=>finite(n)?fmt(n,2)+'%':'—';
     node.innerHTML=`<div class="sw-row sw-between"><b class="sw-kicker">Automatic research</b><button class="sw-link" data-health>Data health</button></div>
       <small>NSE via EkDost · ${esc(state)}</small>
+      ${business?library:`<button type="button" class="sw-link showCalls" data-calls>Concalls & presentations →</button>`}
       ${events.length?`<h4>Upcoming · ${esc(showDate('events')+notice('events'))}</h4>${events.slice(0,3).map(r=>details(r,true)).join('')}`:''}
       ${pledge&&scope==='finance'?`<p>Promoter holding ${val(pledge.promoter)} · Pledged share of promoter stake ${val(pledge.pledged)}<br><small>Reported ${esc(pledge.date)}${esc(notice('pledge'))}</small></p>`:''}
-      <h4>${scope==='story'?'Recent announcements':'Results and investor updates'}</h4>
-      ${list.length?list.slice(0,2).map(r=>details(r,scope==='story')).join(''):`<p>${feeds.announcements?'No matching item in the loaded window.':'No verified feed in this browser yet.'}</p>`}
-      ${list.length>2?`<details><summary>More updates (${list.length-2})</summary>${list.slice(2,32).map(r=>details(r,true)).join('')}</details>`:''}
+      <h4>${business?'Other recent announcements':'Results and investor updates'}</h4>
+      ${business&&groups.length>1?`<select data-type aria-label="Filter recent announcements"><option value="">All categories (${list.length})</option>${groups.map(g=>`<option value="${esc(g)}">${esc(g)} (${list.filter(r=>r.type===g).length})</option>`).join('')}</select>`:''}
+      <div data-list></div>
       <p><a href="https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(sym)}" target="_blank" rel="noopener noreferrer">Exchange filings ↗</a></p>`;
     node.querySelector('[data-health]').onclick=()=>window.marketStudies.open('feed');
+    const jump=node.querySelector('[data-calls]');
+    if(jump)jump.onclick=()=>document.querySelector('[data-research="story"]').click();
+    const select=node.querySelector('[data-type]');
+    function show(){
+      const filtered=select?.value?list.filter(r=>r.type===select.value):list;
+      node.querySelector('[data-list]').innerHTML=filtered.length?
+        filtered.slice(0,2).map(r=>details(r,business)).join('')+
+        (filtered.length>2?`<details data-section="updates"><summary>More updates (${filtered.length-2})</summary>${filtered.slice(2).map(r=>details(r,true)).join('')}</details>`:''):
+        `<p>${feeds.announcements?'No other matching item in this feed.':busy?'Checking announcements…':'No announcement feed available.'}</p>`;
+    }
+    if(select){if(groups.includes(previous))select.value=previous;select.onchange=show}
+    show();
+    for(const d of node.querySelectorAll('details'))if(open.includes(d.dataset.section))d.open=true;
   }
   function health(host){
     const {source,latest}=window.swingUI.session;
@@ -128,6 +175,8 @@
         const dates=a?'Source run '+a.updated+(a.latest?' · '+(k==='events'?'Furthest event ':'Newest item ')+a.latest:''):'';
         return line(labels[k],info,(issues[k]?issues[k]+(a?' · Retained cache · ':''):'')+dates);
       }).join('')}
+      ${line('Concalls and presentations','NSE filing links · 45-day source window','Business separates transcripts from notices. Up to 24 linked documents per company from the past year are retained on this device when seen. Coverage can have gaps.')}
+      ${line('Call notes','Dated MCapital snapshot','New filings are classified by title and description. The terminal does not read or summarise new PDFs.')}
       ${line('Financials','Quarterly and annual reports','Dated figures appear in Research. TradingView opens separately.')}
       ${line('Annual statements and activities','Phddata · where covered','Fetched by symbol. The fiscal year is shown on each record.')}
       ${line('MCapital tables and notes','Dated reference only','Original export dates apply. Excluded from the automatic price studies.')}

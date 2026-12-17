@@ -1,4 +1,4 @@
-"""Isolated Pages smoke test on CI's preinstalled Chrome. Only synthetic symbols are used."""
+"""Chrome smoke test with simulated prices, network responses and bundled reference rows."""
 import http.server
 import pathlib
 import queue
@@ -96,6 +96,11 @@ smoke = r"""
          if(uri.endsWith('/events.csv'))return new Response('date,symbol,kind,text\n2027-12-31,TEST,ex,Dividend');
          const k=uri.endsWith('/ann.csv')?'announcements':uri.endsWith('/pledge.csv')?'pledge':'industry';
          const csv=[researchFeeds().specs[k][1]];
+         if(k==='announcements')csv.push(
+           '2025-11-24,ROSSARI,Analysts/Institutional Investor Meet/Con. Call Updates,Sample meeting notice,https://nsearchives.nseindia.com/event.pdf',
+           '2025-11-23,ROSSARI,Investor presentation,Sample deck,https://nsearchives.nseindia.com/deck.pdf',
+           '2025-11-22,ROSSARI,Order win,Sample order,https://nsearchives.nseindia.com/order.pdf',
+           '2025-11-21,ROSSARI,Credit rating,Sample rating,https://nsearchives.nseindia.com/rating.pdf');
          for(let i=0;i<2100;i++){
            const ticker=i?'EXAMPLE'+i:'TEST';
            csv.push(k==='announcements'?'2025-11-24,'+ticker+',Earnings call,'+'x'.repeat(250)+',https://nsearchives.nseindia.com/example.pdf':k==='pledge'?ticker+',2025-09-30,45,0,0':ticker+',Test industry');
@@ -141,9 +146,16 @@ smoke = r"""
      $('providerV07').querySelector('.reportNotice button').click();
      await until(()=>includes('providerV07','Annual performance'),'Annual retry failed');
      available=false;
-     researchTab('story');
+     $('providerV07').querySelector('[data-calls]').click();
      await until(()=>includes('storyMount','Business profile unavailable'),'Missing profile fallback');
      check(!hasFrame()&&$('storyMount').querySelector('.reportRow a').href.endsWith('/NSE-ROSSARI/'),'Profile fallback frame or bad link');
+     const call=$('storyMount').querySelector('.callDoc');
+     check(call.textContent.includes('Transcript')&&call.textContent.includes('2026-10-22')&&call.querySelector('a').href.includes('/corporate/ROSSARI_22102026'),'Wrong ROSSARI transcript');
+     check(call.querySelector('.snapshotNote')&&includes('storyMount','Sample meeting notice')&&includes('storyMount','Sample deck'),'Snapshot or exchange notice missing');
+     const picker=$('storyMount').querySelector('[data-type]');
+     picker.value='Ratings';picker.dispatchEvent(new Event('change'));
+     check(includes('storyMount','Sample rating')&&!includes('storyMount','Sample order'),'Research filters failed');
+     check($('researchBody').scrollWidth<=$('researchBody').clientWidth+2,'Business horizontal overflow');
      available=true;
      $('storyMount').querySelector('.reportNotice button').click();
      await until(()=>includes('storyMount','Sample activity'),'Business retry failed');
@@ -154,6 +166,8 @@ smoke = r"""
      release(Response.json({s:'SLOW',years:[2025],b:{standalone:{o:[],k:{revenue:[100]}}}}));
      await until(()=>includes('providerV07','Annual statements unavailable for NOFEED'),'Missing unavailable state');
      check(!hasFrame()&&!includes('providerV07','Annual performance')&&includes('providerV07','No quarterly figures'),'Previous company leaked into empty view');
+     $('providerV07').querySelector('[data-calls]').click();
+     check(includes('storyMount','No linked transcript')&&!$('storyMount').querySelector('.callDoc'),'Call filing leaked between companies');
      researchTab('story');select('ROSSARI');
      await until(()=>includes('storyMount','Sample activity'),'Cached business data lost');
      window.fetch=originalFetch;

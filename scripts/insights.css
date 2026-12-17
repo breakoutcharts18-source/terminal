@@ -26,6 +26,14 @@
 .liveResearch .feedLine{font-size:12px;line-height:1.45;padding:7px 0;border-top:1px solid var(--edge)}
 .feedLine time{font-size:11px;color:var(--faint)}
 .liveResearch .feedLine p{margin:3px 0}
+.desk #researchBody .liveResearch .showCalls{display:block;padding:8px 0 2px;max-width:100%;text-align:left;white-space:normal;font-size:12px}
+.liveResearch .callHead{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:2px 0}
+.liveResearch .callDoc:first-of-type{border-top:1px solid var(--edge)}
+.liveResearch .callDoc .snapshotNote{padding:8px 10px;margin:8px 0 3px;background:var(--tint);border-radius:6px;color:var(--fg)}
+.liveResearch .snapshotNote strong{font-size:11px;font-weight:600;color:var(--key)}
+.liveResearch .callLibrary{margin:10px 0}
+.liveResearch details summary{font-size:12px;color:var(--key);cursor:pointer;padding:7px 0}
+.liveResearch select[data-type]{width:100%;max-width:100%;margin:4px 0 8px;font-size:12px}
 .liveResearch a,.desk #tape a{color:var(--key);text-decoration:none;font-weight:560}
 .liveResearch a:hover,.desk #tape a:hover{text-decoration:underline}
 .desk #researchBody .reportRow,.desk #researchBody .reportNotice{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}

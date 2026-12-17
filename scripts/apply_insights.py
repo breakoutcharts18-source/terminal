@@ -33,6 +33,13 @@ def install(html,remote):
             "$('financeMount').append(financeHost);")
     section(" const slug='NSE-'+encodeURIComponent(sym||'');source.href=",
             " const k=(active?sym:'demo')", '')
+    # Integrate the dated call notes into the same list as the exchange
+    # documents. Keep the separate corporate developments archive.
+    swap('window.businessStoryEngine={normalize:normalizeStories,records:storyRecords,activityNormalize};',
+         'window.businessStoryEngine={normalize:normalizeStories,records:storyRecords,activityNormalize,mcapRows};')
+    section(" const calls=rows.filter(x=>x[1].includes('earnings_call'));"," function item(x){", '')
+    section(" if(calls.length){panel.append(item(calls[0]));", " const news=e('section',undefined,'storyBlock');", '')
+    swap("news.append(e('h3','Corporate developments'));","news.append(e('h3','Earlier developments · MCapital snapshot'));")
     swap("const hasMcapital=renderMcapital(root,sym);","""const auto=e('div');root.append(auto);window.autoResearch?.panel(auto,sym,'story');
  root.append(researchBar(sym+' business',sym,true));
  const hasMcapital=renderMcapital(root,sym);""")

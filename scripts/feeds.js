@@ -66,6 +66,72 @@ function researchFeeds(){
     if(kind!=='events'&&(next.latest<old.latest||next.count<old.count*.6))return false;
     return true;
   }
-  return {specs,parse,exchange,accept,updateStamp,validDate};
+  // The NSE subject often says "Investor Meet/Con. Call Updates" even for
+  // a routine investor meeting. Use the description and file name as well.
+  function category(r){
+    let file='';
+    if(r.link)try{file=decodeURIComponent(new URL(r.link).pathname.split('/').pop())}catch{}
+    const s=(r.subject+' '+r.text+' '+file).replace(/[_.-]+/g,' ').toLowerCase();
+    const meeting=/analyst|investor.{0,18}meet|institutional meet|road\s*show/.test(s);
+    const call=/earnings?\s*(conference\s*)?call|results?\s*call|conference\s*call|\bcon\s*call\b/.test(s);
+    const planned=/will (?:also )?(?:be (?:made |uploaded|published|provided|available|shared)|upload|publish|provide|share)|shall be (?:uploaded|provided|shared|available)|will follow/.test(s);
+    if(/transcri(?:pt|bt)/.test(s)&&(!planned||/transcript/i.test(file))&&!(/\b(?:agm|egm)\b|general meeting/.test(s)&&!call))return 'Transcript';
+    if(/audio|video|recording|webcast replay/.test(s)&&(call||meeting||/earnings|financial results/.test(s))&&(!planned||/audio|recording/i.test(file)))return 'Recording';
+    if(/presentation|investor deck|earnings deck/.test(s))return 'Presentation';
+    if(call||meeting)return 'Call or meeting notice';
+    if(/financial results?|quarterly results?|earnings release|results? press release|audited results?/.test(s))return 'Results';
+    if(/award of order|orders? received|order win|receipt of order|work order|contract awarded|capacity (?:addition|expansion)|commercial production|capex|letter of (?:award|intent)/.test(s))return 'Orders & expansion';
+    if(/credit rating|rating revision|rating action/.test(s))return 'Ratings';
+    if(/acquisition|merger|amalgamation|scheme of arrangement|divestment/.test(s))return 'M&A';
+    if(/resignation|litigation|fraud|default|penalt(?:y|ies)|regulatory action|auditor|dispute/.test(s))return 'Governance & legal';
+    return 'Other';
+  }
+  const callTypes=['Transcript','Recording','Presentation','Call or meeting notice'];
+  const key=r=>r.link?r.link.replace('nsearchives.nseindia.in/','nsearchives.nseindia.com/'):r.date+'|'+r.subject+'|'+r.text;
+  // Keep older documents that have rolled out of the mirror's 45-day window
+  // on this device. Never assert continuous coverage between refreshes.
+  function remember(previous,feed,today){
+    const out=new Map(),since=new Date(Date.parse(today)-365*86400000).toISOString().slice(0,10);
+    for(const sym of new Set([...previous.keys(),...feed.bySymbol.keys()])){
+      const rows=new Map();
+      for(const r of [...(feed.bySymbol.get(sym)||[]),...(previous.get(sym)||[])]){
+        if(!r.link||r.date<since||r.date>today||rows.has(key(r)))continue;
+        if(callTypes.slice(0,3).includes(category(r)))rows.set(key(r),r);
+      }
+      if(rows.size)out.set(sym,[...rows.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,24));
+    }
+    return out;
+  }
+  function calls(posts,archive,snapshot){
+    const items=new Map();
+    function add(r,origin){
+      const type=category(r);
+      if(!callTypes.includes(type)&&origin!=='Snapshot')return;
+      const id=key(r);
+      if(items.has(id)){
+        if(r.note)items.get(id).note=r.note;
+        return;
+      }
+      items.set(id,{...r,link:exchange(r.link)||snapshotLink(r,origin),origin,
+        type:callTypes.includes(type)?type:'Call filing'});
+    }
+    function snapshotLink(r,origin){
+      if(origin!=='Snapshot')return '';
+      try{
+        const u=new URL(r.link);
+        if(u.origin==='https://www.bseindia.com'||u.origin==='https://bseindia.com'){
+          if(!u.username&&!u.password)return u.href;
+        }
+      }catch{}
+      return '';
+    }
+    for(const r of posts)add(r,'NSE');
+    for(const r of archive)add(r,'Saved NSE filing');
+    for(const [date,tags,note,link,title] of snapshot){
+      if(tags.includes('earnings_call'))add({date,subject:'Earnings call',text:title,link,note},'Snapshot');
+    }
+    return [...items.values()].sort((a,b)=>b.date.localeCompare(a.date));
+  }
+  return {specs,parse,exchange,accept,updateStamp,validDate,category,calls,remember,callTypes};
 }
 if(typeof module!=='undefined')module.exports=researchFeeds();
