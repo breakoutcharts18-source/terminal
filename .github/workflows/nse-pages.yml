@@ -52,12 +52,21 @@ jobs:
         with:
           node-version: '22'
       - uses: actions/configure-pages@v5
+      - name: Enable transcript text extraction
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends poppler-utils || echo "PDF reader unavailable. Keep the call directory."
+          fi
+      - name: Refresh public concall evidence
+        run: |
+          mkdir -p _site/data
+          timeout 185s python3 -u scripts/concalls.py _site/data/concall-index.json || echo "Call refresh unavailable"
       - name: Build existing site and connection diagnostic
         shell: bash
         run: |
           mkdir -p _site
           cp index.html _site/index.html
-          if [ -d data ]; then cp -a data _site/data; fi
+          if [ -d data ]; then cp -a data/. _site/data/; fi
           if [ -f nse-test.html ]; then cp nse-test.html _site/nse-test.html; fi
           python3 scripts/nse_health.py _site/nse-health.json
       - name: Build approved server EOD snapshot
