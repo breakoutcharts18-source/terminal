@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import pathlib
 import sys
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -292,9 +293,40 @@ def safe_error(e):
         return str(e)
     return type(e).__name__ + ': diagnostic request or response validation failed'
 
+def daily_health():
+    """Check the same public snapshot contract as Sync, discarding all market rows."""
+    info = {'provider': 'TejHQ', 'status': 'unchecked'}
+    try:
+        day = subprocess.check_output(
+            ['node', '-p', "require('./scripts/swing_engine.js').expected()"],
+            text=True, timeout=4).strip()
+        info['session'] = day
+        origin = 'https://breakoutcharts18-source.github.io'
+        request = urllib.request.Request('https://api.tejhq.dev/v1/snapshot/nse?date='+day,
+                                         headers={'Origin': origin, 'Accept': 'application/json'})
+        start = time.monotonic()
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=12) as response:
+            info['cors'] = response.headers.get('Access-Control-Allow-Origin') in ('*', origin)
+            doc = json.loads(response.read(8_000_000))
+        rows = doc.get('data', []) if isinstance(doc, dict) else doc
+        if isinstance(rows, dict):
+            rows = rows.get('rows', [])
+        eq = [x for x in rows if isinstance(x, dict) and x.get('series') == 'EQ']
+        fields = ['symbol','open','high','low','close','volume','prev_close']
+        info['absent_fields'] = [k for k in fields if eq and k not in eq[0]]
+        info['ms'] = round((time.monotonic()-start)*1000)
+        info['status'] = 'no_rows' if not eq else 'incomplete' if len(eq) < 1000 or info['absent_fields'] else 'available'
+    except urllib.error.HTTPError as error:
+        info['status'] = 'HTTP '+str(error.code)
+    except Exception as error:
+        info['status'] = safe_error(error)
+    return info
+
 if __name__ == '__main__':
     dest = pathlib.Path(sys.argv[1] if len(sys.argv)>1 else 'nse-health.json')
     report = run()
+    report['daily_feed'] = daily_health()
+    print('Personal snapshot check', json.dumps(report['daily_feed']))
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(report,indent=2))
