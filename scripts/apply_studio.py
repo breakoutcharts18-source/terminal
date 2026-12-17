@@ -77,6 +77,10 @@ self.postMessage({...next,out,snapshots:[],revision});
     # Retain the application's existing redraw hooks without installing two canvas controllers.
     replace_range('let chartSeriesCache=new WeakMap();','function csvRows(text){',
                   'function draw(){window.proChart?.draw()}')
+    # Use the same failed-pivot exclusion for today's radar, replay and historical tests.
+    swap('gap<0&&gap>=-3,forming=', 'gap<0&&gap>=-3&&!Lab.signals(a).failed,forming=')
+    swap("x.stale?'Stale':x.extended?", "x.stale?'Stale':x.failed?'Failed break':x.extended?")
+    swap('<small>RS ${x.rs??', """<small class="${x.failed?'riskFlag':''}">RS ${x.rs??""")
     swap('const pool=metrics.filter', "Lab.decorate(metrics,data,mode==='demo',"+('remote' if remote else 'false')+");const pool=metrics.filter")
     swap("window.swingUI?.market();filter();","window.swingUI?.market();window.studio?.market();filter();")
     swap("renderEarnings();risk();draw();window.swingUI?.stock()","renderEarnings();risk();draw();window.swingUI?.stock();window.studio?.stock()")

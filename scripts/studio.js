@@ -11,7 +11,7 @@
   // Keep the chart header compact on every screen.
   for(const id of ['sectorBtn','importBtn'])util.prepend($(id));
   const moveFii=()=>{if($('fiiOpen')&&!util.contains($('fiiOpen')))util.prepend($('fiiOpen'))};
-  document.addEventListener('DOMContentLoaded',moveFii);moveFii();
+  window.addEventListener('load',moveFii,{once:true});moveFii();
   $('mode').title='Data mode · open Market breadth for coverage';
   const radar=query('.radarControls'),tune=document.createElement('details');
   tune.id='xFilters';tune.innerHTML='<summary>Filters &amp; sorting</summary>';
@@ -50,7 +50,7 @@
   }
   function view(which){
     const plan=which==='plan',research=which==='research';
-    document.body.classList.remove('focusChart');
+    if(document.body.classList.contains('focusChart'))$('xFocus').click();
     document.body.dataset.view=which;
     all('[data-view]').filter(b=>b.tagName==='BUTTON').forEach(b=>b.classList.toggle('active',b.dataset.view===which));
     if(small())query('.mobiletabs [data-mobile="'+(which==='scan'?'chart':'research')+'"]').click();
@@ -78,7 +78,9 @@
     if(!x){strip.replaceChildren();return}
     const v=x.study||{},r=x.rsDelta,red=x.stale;
     const p=n=>finite(n)?fmt(n,1)+'%':'—';
-    const status=red?'Historical':x.failed?'Failed break':x.lead?'RS leads':x.retest?'Retest':x.coil?'Dry & tight':x.rush?'Strong close':stage(x);
+    const status=red?'Historical':x.failed?stage(x):x.lead?'RS leads':x.retest?'Retest':x.coil?'Dry & tight':x.rush?'Strong close':stage(x);
+    strip.classList.toggle('riskFlag',!!x.failed);
+    strip.classList.toggle('historical',!!red);
     const stats=[['Structure',esc(status)],['RS · 21D Δ',x.rs==null?'—':x.rs+(r!=null?'  /  '+(r>0?'+':'')+r:'')],['5D range',p(v.squeeze)],['5D / prior vol',finite(v.dryRatio)?fmt(v.dryRatio,2)+'×':'—'],['Pivot gap',p(x.gap)],['ADR 20',p(x.adr)]];
     strip.innerHTML=stats.map(([k,value])=>`<div><small>${k}</small><b>${value}</b></div>`).join('');
     if($('xStudyRead'))$('xStudyRead').remove();

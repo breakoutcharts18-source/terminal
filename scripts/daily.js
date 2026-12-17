@@ -24,7 +24,7 @@ function dailyKit(){
     return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
   }
   function parse(payload,date,min=1000){
-    const stamp=payload?.meta?.date??payload?.date??payload?.trading_date??payload?.data?.date;
+    const stamp=payload?.trading_date??payload?.data?.trading_date??payload?.date??payload?.data?.date??payload?.meta?.date;
     if(stamp&&String(stamp).slice(0,10)!==date)throw Error('Snapshot date mismatch');
     const raw=Array.isArray(payload)?payload:payload?.data?.rows??payload?.rows??payload?.data;
     if(!Array.isArray(raw))throw Error('Invalid daily response');
@@ -33,8 +33,8 @@ function dailyKit(){
       if(String(r?.series).toUpperCase()!=='EQ')continue;
       const symbol=String(r.symbol||'').trim().toUpperCase();
       if(!/^[A-Z0-9&_.-]{1,40}$/.test(symbol)||['__PROTO__','CONSTRUCTOR','PROTOTYPE','.','..'].includes(symbol))continue;
-      if(r.date&&String(r.date).slice(0,10)!==date)throw Error('Invalid daily date');
-      const [o,h,l,c,v,p]=[r.open,r.high,r.low,r.close,r.volume,r.prev_close??r.previous_close??r.prevClose].map(number);
+      if((r.date||r.trading_date)&&String(r.date||r.trading_date).slice(0,10)!==date)throw Error('Invalid daily date');
+      const [o,h,l,c,v,p]=[r.open,r.high,r.low,r.close,r.volume,r.prev_close??r.previous_close??r.prevClose??r.previousClose??r.prev_closing_price].map(number);
       if(![o,h,l,c,v].every(Number.isFinite)||Math.min(o,l,c,h)<=0||h<Math.max(o,c,l)||l>Math.min(o,c)||v<0)continue;
       if(batch.has(symbol))throw Error('Duplicate NSE symbol on '+date);
       batch.set(symbol,{row:[date,o,h,l,c,v],prev:p});
@@ -118,9 +118,11 @@ async function fetchDaily(out,base,issues,settings){
     mirror:['EkDost mirror','https://raw.githubusercontent.com/SandeepMandhan/ekdost-nse-data/main/bhav/']
   };
   const muted=new Set();
+  const keyFor=date=>new URL('daily-cache/'+date,settings.page).href;
+  async function drop(date){if(cache)try{await cache.delete(keyFor(date))}catch{}}
   async function read(date){
     const errors=[];
-    const key=new URL('daily-cache/'+date,settings.page).href;
+    const key=keyFor(date);
     let cached;
     if(cache)try{cached=await (await cache.match(key))?.json()}catch{}
     const choices=[...new Set([cached?.src,preferred,'tej','nse','mirror'].filter(Boolean))];
@@ -144,13 +146,20 @@ async function fetchDaily(out,base,issues,settings){
         }
         if(text.length>8000000)throw Error('response too large');
         let batch,verified=false;
-        if(src==='tej')batch=kit.parse(JSON.parse(text),date);
+        if(src==='tej'){
+          const data=JSON.parse(text),rows=data?.data?.rows??data?.rows??data?.data??data;
+          if(!(data?.trading_date||data?.data?.trading_date||data?.date||data?.data?.date||data?.meta?.date)
+              &&(!Array.isArray(rows)||rows.some(r=>r?.series==='EQ'&&!r.date&&!r.trading_date)))throw Error('Undated daily response');
+          batch=kit.parse(data,date);
+        }
         else{
           const {rows,canonical}=kit.csv(text,date);
           if(proof[date]&&await kit.digest(canonical)!==proof[date])throw Error('NSE fingerprint mismatch');
           verified=!!proof[date]||src==='nse';
           batch=kit.parse(rows,date);
         }
+        if(date!==base&&[...batch.values()].filter(v=>Number.isFinite(v.prev)&&v.prev>0).length<batch.size*.8)
+          throw Error('Incomplete prior closes');
         const sample=settings.sample;
         if(sample?.session===date&&sample.symbols?.length===3&&sample.digest){
           const values=sample.symbols.map(s=>s+'='+Math.round(100*batch.get(s)?.row[4])).join('|');
@@ -172,13 +181,18 @@ async function fetchDaily(out,base,issues,settings){
   const lastSource=provider,checked=certified;
   if(legacy&&pending.length){
     self.postMessage({status:'Verifying saved '+base+'…'});
-    kit.align(out,base,await read(base),issues);
+    const anchor=await read(base);
+    try{kit.align(out,base,anchor,issues)}catch(e){await drop(base);throw e}
   }
   let previous=base;
   for(const [i,date] of pending.entries()){
     self.postMessage({status:'Updating '+date+' · '+(i+1)+' / '+pending.length});
     const batch=date===target?latest:await read(date);
-    const changes=kit.append(out,previous,batch,issues);
+    let changes;
+    try{changes=kit.append(out,previous,batch,issues)}catch(e){
+      // The failed link may involve either file. Refetch both on the next retry.
+      await drop(date);await drop(previous);throw e;
+    }
     snapshots.push({date,changes});previous=date;
   }
   if(previous!==target)throw Error('Incomplete session sequence');

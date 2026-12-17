@@ -83,6 +83,8 @@ html[data-theme=dark] .desk{--pane:#111820;--pad:#19232e;--faint:#9aacbd;--key:#
 #xStats small{color:var(--faint);font-size:10.7px}
 #xStats b{font-size:13.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #xStats div:first-child b{color:var(--key)}
+#xStats.historical div:first-child b{color:var(--faint)}
+#xStats.riskFlag div:first-child b,.desk .stock small.riskFlag,.desk .eqLine.loss{color:var(--red)}
 #xSnapshot{flex:none;padding:6px 16px 9px}
 #xSnapshot .section{padding:13px 0}
 .xDialog.sw-dialog[open]{width:min(454px,94vw)}

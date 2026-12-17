@@ -35,8 +35,45 @@ smoke = r"""
  };
  const includes=(id,part)=>document.getElementById(id)?.textContent.includes(part);
  const send=body=>fetch('/test-result',{method:'POST',body});
+ // Execute the actual module worker under Chrome, replacing only its transport.
+ // One bad previous-close file must block the commit and be evicted on retry.
+ function fixtureWorker(){
+   let bad=BAD_PRIOR;
+   self.fetch=async url=>{
+     if(!url.includes('githubusercontent'))return new Response('',{status:403});
+     const [,d,m,y]=url.match(/full_(\d{2})(\d{2})(\d{4})/);
+     const stamp=[d,'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+m-1],y].join('-');
+     const header='SYMBOL,SERIES,DATE1,PREV_CLOSE,OPEN_PRICE,HIGH_PRICE,LOW_PRICE,LAST_PRICE,CLOSE_PRICE,AVG_PRICE,TTL_TRD_QNTY';
+     const entries=Array.from({length:1050},(_,i)=>['SIM'+i,'EQ',stamp,bad?55:100,100,110,92,100,100,100,1500000].join(','));
+     bad=false;return new Response([header,...entries].join('\n'));
+   };
+   /* ACTUAL_WORKER */
+   workerMain();
+ }
+ async function checkRecovery(){
+   const target=Swing.expected();
+   const start=new Date(Date.parse(target)-14*86400000).toISOString().slice(0,10);
+   const base=dailyKit().days(start,target,Swing.session).at(-3);
+   const seed=Object.fromEntries(Array.from({length:1050},(_,i)=>['SIM'+i,[[base,100,110,92,100,1500000]]]));
+   await writeDB(seed,{source:'TejHQ',adjusted:true,latest:base},true);
+   await loadDB();
+   const run=(bad)=>updatePersonal({base,workerMain:{toString:()=>fixtureWorker.toString().replace('BAD_PRIOR',String(bad))},manual:true,status:()=>{}});
+   let failed='';
+   try{await run(true)}catch(e){failed=e.message}
+   check(failed.includes('Insufficient matching prior closes'),'Wrong failure mode '+failed);
+   await loadDB();
+   check(metadata.latest===base&&actual.SIM0.length===1,'Bad download changed history');
+   await run(false);
+   check(metadata.days.length===2&&actual.SIM0.length===3&&metadata.latestProvider==='EkDost mirror','Delta sync or retry failed');
+   await updatePersonal({base:target,workerMain:null,status:()=>{}});
+   location.hash='prices';location.reload();
+ }
  try{
    await until(()=>typeof storageReady!=='undefined'&&storageReady,'Price storage unavailable');
+   if(location.hash==='#prices'){
+     check(mode==='actual'&&metadata.latest===Swing.expected()&&actual.SIM0.length===3&&actual.SIM1049.length===3,'Price blocks lost after reload');
+     await send('PASS '+innerWidth);return;
+   }
    check(mode==='demo'&&selected.startsWith('DEMO-'),'Missing demo');
    check(document.querySelectorAll('#swScans button').length===6,'Missing presets');
    if(location.hash==='#reload'){
@@ -54,6 +91,7 @@ smoke = r"""
      actual.TEST.at(-1)[0]='2020-01-01';
      setMode('actual');
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
+     if(innerWidth>1000){await checkRecovery();return}
      await send('PASS '+innerWidth);
      return;
    }
@@ -62,6 +100,8 @@ smoke = r"""
    const tool=sel=>document.querySelector(sel).click();
    check($('chart').clientHeight>=300,'Chart collapsed');
    check($('xStats').children.length===6,'No snapshot');
+   const failed=metrics.find(x=>x.failed);
+   check(failed&&!failed.ready&&stage(failed)==='Failed break'&&includes('list','Failed break'),'Contradictory risk label');
    for(const tf of ['W','M','D']){
      tool('[data-tf="'+tf+'"]');
      await until(()=>$('chart').getAttribute('aria-label').includes(' '+tf+' '),'Timeframe did not render '+tf);
@@ -120,6 +160,9 @@ smoke = r"""
 
 out = queue.Queue()
 site = pathlib.Path(sys.argv[1]).read_text(encoding='utf8')
+worker = site[site.index('function workerMain(){'):site.index('async function sync(manual=false,rebuild=false)')]
+smoke = smoke.replace('/* ACTUAL_WORKER */',worker)
+site = site.replace("indexedDB.open('breakouts-eod-v1',1)", "indexedDB.open('fixture-'+location.pathname,1)")
 site = site.replace('</body></html>',smoke+'</body></html>').encode()
 
 class Page(http.server.BaseHTTPRequestHandler):

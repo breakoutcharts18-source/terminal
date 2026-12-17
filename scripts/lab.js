@@ -5,7 +5,7 @@ const Lab=(()=>{
     coil:'Dry & tight',retest:'Pivot retest',failed:'Failed breakout',rush:'Strong close',lead:'RS leads'
   };
   const rules={
-    coil:'Price above rising structure (SMA 20 > SMA 50), five-session range ≤ 4% and mean volume ≤ 65% of the preceding 50 sessions.',
+    coil:'Close above SMA 20, SMA 20 above SMA 50, five-session range ≤ 4% and mean volume ≤ 65% of the preceding 50 sessions.',
     retest:'A 20-day pivot crossed in the prior five sessions, all later closes at or above the pivot, low within 1.5% of it and close at or above it.',
     failed:'A 20-day pivot crossed in the prior five sessions, followed by the first close below it today. Review for risk.',
     rush:'Opening above yesterday’s close, holding it all day and closing above the previous high in the top quarter of the range on ≥ 1.5× prior 20-day volume. EOD proxy only.',
@@ -108,6 +108,7 @@ const Lab=(()=>{
       const s=remote?x.study||{}:a?signals(a,reference):{};
       x.study=s;
       for(const key in extra)x[key]=!!s[key]&&!x.stale&&!x.excluded;
+      if(x.failed)x.ready=false;
     }
   }
   function run(symbol,prices,setup,baseCalc,config){
@@ -150,7 +151,7 @@ const Lab=(()=>{
     for(const v of values){sum+=v;hi=Math.max(hi,sum);lo=Math.min(lo,sum);pts.push(sum)}
     const y=v=>6+(hi-v)/(hi-lo||1)*(h-12);
     const path=pts.map((v,i)=>(i?'L':'M')+(i*w/(pts.length-1||1)).toFixed(2)+' '+y(v).toFixed(2)).join(' ');
-    return `<svg class="eqLine" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Cumulative results in closing order">
+    return `<svg class="eqLine${sum<0?' loss':''}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Cumulative results in closing order">
       <path stroke="currentColor" opacity=".3" stroke-dasharray="4 4" d="M0 ${y(0)} H${w}"/>
       <path d="${path} L${w} ${y(0)} L0 ${y(0)} Z" fill="currentColor" opacity=".08"/>
       <path d="${path}" stroke="currentColor" fill="none" vector-effect="non-scaling-stroke" stroke-width="2"/></svg>`;

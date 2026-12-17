@@ -11,7 +11,7 @@ const Swing = (() => {
     vcp:'Three shrinking 10-session ranges, last range ≤8%, 5-day volume ≤65% of the prior 50-day mean, price above SMA50 above SMA200, within 15% of the yearly high.',
     three:'Three completed weekly closes within 2% of each other. Each week needs at least three observed sessions. Weeks ending before Friday are confirmed the following week.',
     power:'At least 60% above the 60-session low, 10-day range ≤6%, price above SMA50 above SMA200.',
-    ready:'Within 3% below the prior 20-session high, uptrend and near the yearly high, with a tight base or shrinking ranges. The preset requires RS ≥ 80.'
+    ready:'Within 3% below the prior 20-session high, uptrend and near the yearly high, with a tight base or shrinking ranges. Excludes a failed breakout today. The preset requires RS ≥ 80.'
   };
   const average=(a,n,end=a.length)=> {
     if(end<n)return NaN;
