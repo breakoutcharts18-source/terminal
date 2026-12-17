@@ -2,6 +2,7 @@
 // Reuse the terminal's actual indicator engine, not a second approximation.
 import fs from 'node:fs';
 import Swing from './swing_engine.js';
+import Lab from './lab.js';
 import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
@@ -35,7 +36,7 @@ for(const [s,rows] of Object.entries(input.data).sort(([a],[b])=>a.localeCompare
   }
   histories[s]=rows;
   latest=prev>latest?prev:latest;
-  metrics.push({...sandbox.compute(s,rows),swing:Swing.enrich(rows)});
+  metrics.push({...sandbox.compute(s,rows),swing:Swing.enrich(rows),study:Lab.signals(rows)});
 }
 const minimum=Number(process.env.EOD_MIN_SYMBOLS||'1000');
 assert(Number.isInteger(minimum)&&minimum>=1,'Invalid EOD_MIN_SYMBOLS');

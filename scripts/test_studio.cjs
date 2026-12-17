@@ -56,3 +56,32 @@ async function checks(){
   console.log('Incremental cache migration, daily fallback, integrity, restore and no-op sync passed.');
 }
 checks().catch(e=>{console.error(e);process.exitCode=1});
+
+const Lab=require('./lab.js');
+const series=[
+  ['2026-08-27',100,105,99,103,51],['2026-08-28',103,110,98,107,42],
+  ['2026-08-31',107,115,100,101,35],['2026-09-01',103,109,97,102,50]
+];
+assert.deepEqual(Lab.fold(series,'W')[0],['2026-08-28',100,110,98,107,93]);
+assert.deepEqual(Lab.fold(series,'M')[0],['2026-08-31',100,115,98,101,128]);
+assert.deepEqual(Lab.average(series,2),[null,105,104,101.5]);
+assert.equal(Lab.average(series,2,true)[2],105-8/3);
+const bars=Array.from({length:80},(_,i)=>[new Date(Date.UTC(2026,5,i+1)).toISOString().slice(0,10),100,101,99,100,50000]);
+const br=structuredClone(bars);br.at(-2).splice(1,5,100,106,99,104,90000);br.at(-1).splice(1,5,103,104,100.9,102,55000);
+assert(Lab.signals(br).retest);
+br.at(-1).splice(1,5,101,104,99,100,20000);assert(Lab.signals(br).failed);
+const burst=structuredClone(bars);burst.at(-1).splice(1,5,101,108,100,107,80000);
+assert(Lab.signals(burst).rush);
+const benchmark=new Map(bars.map((b,i)=>[b[0],100-i/5]));
+assert(Lab.signals(bars,benchmark).lead);benchmark.delete(bars.at(-2)[0]);assert(!Lab.signals(bars,benchmark).lead);
+const fake=(_,a)=>({test:a.length===21});
+const cfg={trigger:'high',exit:'two',fee:0,limit:3};
+const example=structuredClone(bars);
+example[21].splice(1,4,100,107,98,103);
+assert.equal(Lab.run('SIM',example,'test',fake,cfg).logs[0].r,-1,'Stop before target on an ambiguous day');
+example[21][3]=99.5;
+assert.equal(Lab.run('SIM',example,'test',fake,cfg).logs[0].r,2);
+assert.equal(Lab.run('SIM',example,'test',fake,{...cfg,to:example[20][0]}).logs.length,0);
+assert.equal(Lab.run('SIM',example,'test',fake,{...cfg,limit:1}).skipped,1);
+console.log('Weekly/monthly OHLC, EMA, advanced signals, aligned RS and conservative simulated execution passed.');
+

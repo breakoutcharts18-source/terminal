@@ -107,7 +107,7 @@
   }
   const save=(key,v)=>localStorage.setItem(scope+key,JSON.stringify(v));
   const planList=()=>read('plans-'+mode,[]);
-  const labels={'':'Untagged',...sets,strong:'Strong start',other:'Other'};
+  const labels={'':'Untagged',...sets,...Lab.extra,strong:'Strong start',other:'Other'};
   const regimes=['','Broad strength','Mixed breadth','Weak breadth','Limited sample','Stale data'];
   const regimeOptions=Object.fromEntries(regimes.map(s=>[s,s||'Unknown']));
   const drafts=new Map();
@@ -122,7 +122,7 @@
     try{plans=planList()}catch{err='Local plans unavailable. Check browser storage.'}
     const prior=plans.findLast(p=>p.symbol===x.symbol),same=prior?.date===x.date?prior:null;
     const settings=plans.at(-1);
-    const matched=kinds.filter(k=>x[k]);
+    const matched=[...kinds,...Object.keys(Lab.extra)].filter(k=>x[k]);
     const initial={
       kind:matched.includes($('setup').value)?$('setup').value:matched[0]||'',
       capital:settings?.capital??'',risk:settings?.risk??.25,cap:settings?.cap??20,
@@ -134,7 +134,7 @@
     const warning=x.stale||x.excluded;
     host.innerHTML=`
       <span class="sw-kicker">${esc(regime)} · ${esc(x.date)}</span>
-      <p>${warning?'History only. Check price freshness, continuity and instrument type.':matched.length?'Matched '+matched.map(k=>sets[k]).join(' · '):'No early setup matched. Review the chart before tagging.'}</p>
+      <p>${warning?'History only. Check price freshness, continuity and instrument type.':matched.length?'Matched '+matched.map(k=>labels[k]).join(' · '):'No early setup matched. Review the chart before tagging.'}</p>
       <div id="spForm">
       <label>Setup<select id="sp-kind">${opts(labels,initial.kind)}</select></label>
       <p id="spWhy"></p>
@@ -165,7 +165,8 @@
     const sizing=()=>Swing.size(Object.fromEntries(['capital','risk','entry','stop','cap','limit','held','avg'].map(k=>[k,optional('sp-'+k)])));
     function reprice(){
       const v=input(),r=sizing();
-      $('spWhy').textContent=Swing.definitions[v.kind]||'Choose your own setup label for the journal.';
+      $('spWhy').textContent=Swing.definitions[v.kind]||Lab.rules[v.kind]||'Choose your own setup label for the journal.';
+      if(document.body.dataset.view==='plan')window.proChart?.plan(+v.entry,+v.stop);
       $('savePlan').disabled=!!r.error||!r.qty||warning;
       $('spSize').innerHTML=r.error?`<div class="sw-call">${!v.capital||!v.entry||!v.stop?'Enter capital, entry and stop to size this position.':esc(r.error)}</div>`:`
         <div class="sw-call"><b>${fmt(r.qty,0)} ${+v.held?'additional ':''}shares</b> · ${r.over?'Above max price':!r.qty?'Budget or cap exhausted':r.byRisk<=r.byCapital?'Risk limited':'Capital limited'}
@@ -308,6 +309,7 @@
     };
     function report(){
       if(!current()||!book)return;
+      window.proChart?.setTrades(book.fills);
       const {closed,open,unknown}=Tradebook.cycles(book.fills);
       const basis=$('jBasis').value,type=$('jType').value;
       rows=closed.filter(t=>type==='all'||(type==='intraday')===t.intraday);
@@ -332,6 +334,9 @@
           <p>${book.fills.length?'Check the trade type, open positions and import dates.':'Select the equity CSV from Zerodha Console. Include buys and sells from the beginning of each position. Reimporting the same fills is safe.'}</p></div>`:`
         ${cards([[basis==='net'?'Est. net P&L':'Gross P&L',money(s.pnl),s.pnl],['Win rate · '+s.n+' closed',pct(s.rate)],['Profit factor',fmt(s.pf,2)],['Mean per trade',money(s.avg),s.avg],['Average win',money(s.avgWin)],['Average loss',money(s.avgLoss)],['Max drawdown',money(s.dd)],['Est. charges',money(totalFees)]])}
         <p>${s.wins} wins · ${s.losses} losses · ${s.flat} flat &nbsp; / &nbsp; Gross ${money(gross)} · Estimated net ${money(gross-totalFees)}</p>
+        <h3>Cumulative realised P&amp;L · ${basis==='net'?'estimated net':'gross'}</h3>
+        ${Lab.curve(rows.map(t=>t[basis]))}
+        <p>${rows[0].exit.slice(0,10)} → ${rows.at(-1).exit.slice(0,10)} · Payoff ratio ${s.avgLoss&&s.avgWin?fmt(s.avgWin/-s.avgLoss,2):'—'} · ${s.n} completed cycles</p>
         <div class="sw-row sw-between"><h3>Performance breakdown</h3><select id="jGroup" aria-label="Compare trades by">${opts(Object.fromEntries(Object.keys(buckets).map(k=>[k,k])),group)}</select></div>
         ${table([group,'Trades','Win rate','P&L','Mean','Profit factor','Drawdown'],groupsTable.map(([name,b])=>[esc(name),b.n,pct(b.rate),moneyCell(b.pnl),moneyCell(b.avg),fmt(b.pf,2),money(b.dd)]))}
         <p>Small groups can be misleading. Entry time uses the first fill in IST. Repeat entries count completed cycles per ISIN across your import.</p>
@@ -353,6 +358,14 @@
           <label>Review notes<textarea id="jNotes" maxlength="1600">${esc(v.note)}</textarea></label>
           <div class="sw-row"><button class="sw-primary" id="jSave">Save tags</button><em id="jStatus" role="status"></em></div>
           ${table(['Execution · IST','Exchange','Shares','Price'],t.fills.map(f=>[f.ts.replace('T',' '),f.exchange,f.qty,money(f.price)]))}</div>`;
+        const a=mode==='actual'&&data[t.symbol];
+        if(a?.length&&a[0][0]<=t.start.slice(0,10)&&a.at(-1)[0]>=t.exit.slice(0,10)){
+          $('jHide').insertAdjacentHTML('beforebegin','<button id="jChart">Review on chart</button>');
+          $('jChart').onclick=()=>{
+            dialog.close();window.studio.view('scan');select(t.symbol);
+            window.proChart.position(t.start.slice(0,10),t.exit.slice(0,10));
+          };
+        }
         $('jHide').onclick=()=>{active=null;$('jDetail').replaceChildren()};
         $('jSave').onclick=async()=>{
           const tag={kind:$('jSetup').value,regime:$('jMarket').value,note:$('jNotes').value};
@@ -399,7 +412,7 @@
     if(fromHistory)history(true);
   }
   $('journalBtn').onclick=journal;
-  window.swingUI={market,stock};
+  window.swingUI={market,stock,readFills:async()=> (await bookTransaction()).fills};
   market();stock();
   let expected=Swing.expected();
   function checkDay(){

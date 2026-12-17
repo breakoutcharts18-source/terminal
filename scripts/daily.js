@@ -109,7 +109,7 @@ async function fetchDaily(out,base,issues,settings){
   const pending=calendar.filter(d=>d>base&&d<=target);
   if(base>target||base<settings.floor||base!==target&&pending.at(-1)!==target)throw Error('Invalid history range. Use Rebuild history if the gap exceeds one year.');
   const snapshots=[],start=Date.now();
-  let cache=null,provider='',certified=false,preferred='tej',lastRequest=0;
+  let cache=null,provider='',certified=false,preferred=proof[target]?'nse':'tej',lastRequest=0;
   try{cache=await caches.open('breakouts-eq-checkpoints-v2')}catch{}
   const sleep=t=>new Promise(resolve=>setTimeout(resolve,t));
   const sources={
@@ -151,6 +151,12 @@ async function fetchDaily(out,base,issues,settings){
           verified=!!proof[date]||src==='nse';
           batch=kit.parse(rows,date);
         }
+        const sample=settings.sample;
+        if(sample?.session===date&&sample.symbols?.length===3&&sample.digest){
+          const values=sample.symbols.map(s=>s+'='+Math.round(100*batch.get(s)?.row[4])).join('|');
+          if(await kit.digest(values)!==sample.digest)throw Error('NSE sample mismatch');
+          if(!verified)verified='sample';
+        }
         preferred=src;provider=name;certified=verified;
         if(cache&&cached?.src!==src)try{await cache.put(key,new Response(JSON.stringify({src,text})))}catch{}
         return batch;
@@ -171,12 +177,7 @@ async function fetchDaily(out,base,issues,settings){
   let previous=base;
   for(const [i,date] of pending.entries()){
     self.postMessage({status:'Updating '+date+' · '+(i+1)+' / '+pending.length});
-    let batch;
-    try{batch=date===target?latest:await read(date)}
-    catch(e){
-      if(!date.startsWith('2026')&&date!==target&&settings.closed?.includes(date))continue;
-      throw e;
-    }
+    const batch=date===target?latest:await read(date);
     const changes=kit.append(out,previous,batch,issues);
     snapshots.push({date,changes});previous=date;
   }
@@ -234,12 +235,12 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
     base,out:Object.fromEntries(Object.entries(actual).filter(([,a])=>a.length).map(([s,a])=>[s,[a.at(-1)]])),
     issues:metadata.bridgeIssues||{},revision:metadata.revision
   }:null;
-  let proof={};
+  let proof={},sample=null;
   try{
     const res=await fetch('./nse-health.json',{cache:'no-cache',signal:AbortSignal.timeout(3500)});
-    if(res.ok)proof=(await res.json()).eq_digests||{};
+    if(res.ok){const report=await res.json();proof=report.eq_digests||{};sample=report.sample_check}
   }catch{}
-  const options={page:location.href,target,floor,calendar:jobs,legacy:reuse&&!metadata.bridgeVersion,proof};
+  const options={page:location.href,target,floor,calendar:jobs,legacy:reuse&&!metadata.bridgeVersion,proof,sample};
   const url=URL.createObjectURL(new Blob([dailyKit.toString(),'\n',fetchDaily.toString(),'\n(',workerMain.toString(),')()'],{type:'text/javascript'}));
   let worker,timer;
   try{
@@ -280,7 +281,7 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
     metadata=config;
     if(mode==='actual'){data=actual;scan()}else if(manual)setMode('actual');
     status(target+' · '+result.active.toLocaleString('en-IN')+' stocks','ok');
-    const n=Object.keys(config.bridgeIssues).length,verified=result.checked?' · NSE file verified':result.latestProvider==='EkDost mirror'?' · independent file check unavailable':'';
+    const n=Object.keys(config.bridgeIssues).length,verified=result.checked==='sample'?' · 3 closes matched NSE':result.checked?' · NSE file verified':' · independent check unavailable';
     if(mode==='actual')notice(target+' · '+result.latestProvider+verified+' · '+(reuse?blocks.length+' sessions added':'History loaded')+' · '+n+' histories flagged. Verify corporate actions.');
     if('caches' in window)await caches.delete('breakouts-eq-checkpoints-v2').catch(()=>{});
   }finally{

@@ -274,13 +274,24 @@ def bulk_test(c, tools, report):
         if response.get('isError'):
             report['bulk_sample']='tool_error'; return
         report['bulk_sample']='response_received' if response.get('content') or response.get('structuredContent') else 'empty_response'
-        matched=set(); rows=set()
+        matched=set(); rows=set(); comparison={}
         for obj in objects(response):
             symbol=next((obj[k] for k in ('symbol','ticker','stocksymbol','tradingsymbol') if isinstance(obj.get(k),str)),None)
             if symbol and symbol.upper() in symbols:
                 matched.add(symbol.upper())
                 if all(any(k in obj for k in g) for g in [('open','o','openprice'),('high','h','highprice'),('low','l','lowprice'),('close','c','closeprice','closingprice'),('volume','v','totaltradedquantity','tottrdqty','tradedquantity')]): rows.add(symbol.upper())
-        report['bulk_validation']={'requested_symbols':len(symbols),'explicit_symbol_matches':len(matched),'symbols_with_ohlcv_fields':len(rows),'quality':quality(response)}
+                close=next((obj[k] for k in ('close','c','closeprice','closingprice') if k in obj),None)
+                if close is not None:
+                    try:
+                        comparison[symbol.upper()]=round(100*float(str(close).replace(',','')))
+                    except (ValueError,TypeError,OverflowError):
+                        pass
+        info=quality(response)
+        if len(comparison)==len(symbols) and info['distinct_parseable_dates']==1 and info['invalid_row_objects']==0:
+            joined='|'.join(s+'='+str(comparison[s]) for s in sorted(symbols))
+            report['sample_check']={'session':info['latest_session_detected'],'symbols':sorted(symbols),
+                                    'digest':hashlib.sha256(joined.encode()).hexdigest()}
+        report['bulk_validation']={'requested_symbols':len(symbols),'explicit_symbol_matches':len(matched),'symbols_with_ohlcv_fields':len(rows),'quality':info}
     except Exception as e:
         report['bulk_sample']='request_failed'; report['bulk_sample_error']=safe_error(e)
 
@@ -354,7 +365,7 @@ def archive_hashes():
                 result[day]=hashlib.sha256(('\n'.join(sorted(entries))).encode()).hexdigest()
         except Exception as exc:
             print('Archive check',day,safe_error(exc))
-            if isinstance(exc,urllib.error.HTTPError) and exc.code in (401,403,429):
+            if isinstance(exc,(TimeoutError,urllib.error.URLError)) and getattr(exc,'code',None)!=404:
                 break
         time.sleep(0.5)
     return result

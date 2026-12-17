@@ -58,6 +58,26 @@ smoke = r"""
      return;
    }
    check(document.documentElement.scrollWidth<=innerWidth+2,'Page overflow '+document.documentElement.scrollWidth+' at '+innerWidth);
+   await until(()=>$('chart').getAttribute('aria-label')?.includes(' D '),'Daily candles not rendered');
+   const tool=sel=>document.querySelector(sel).click();
+   check($('chart').clientHeight>=300,'Chart collapsed');
+   check($('xStats').children.length===6,'No snapshot');
+   for(const tf of ['W','M','D']){
+     tool('[data-tf="'+tf+'"]');
+     await until(()=>$('chart').getAttribute('aria-label').includes(' '+tf+' '),'Timeframe did not render '+tf);
+   }
+   click('xStudies');fill('xType','EMA');fill('xLength0',10);click('xApply');
+   await until(()=>includes('xAverages','EMA 10'),'Average settings');
+   click('xRS');click('xPlus');click('xMinus');click('xReset');
+   click('xFocus');check(document.body.classList.contains('focusChart'),'Focus mode');click('xFocus');
+   click('xDraw');tool('[data-tool="level"]');check(includes('xDraw','Cancel'),'Drawing state');click('xDraw');
+   click('xMoreSignals');check($('xExtra').children.length===5,'Advanced filters');
+   click('xMoreSignals');
+   click('backtest');fill('labSetup','three');fill('labRange','list');click('labRun');
+   await until(()=>includes('labMsg','symbols tested'),'Backtest failed');
+   check($('labResults').querySelector('.eqLine'),'Missing trade curve');
+   click('closeLab');
+   check(document.documentElement.scrollWidth<=innerWidth+2,'Chart overflow');
    document.querySelector('#summary button').click();
    check(includes('swTitle','Market breadth'),'Breadth did not open');
    click('swClose');click('swGoPlan');
@@ -87,6 +107,7 @@ smoke = r"""
    await upload(sample.replace(',110,',',120,'));
    check(includes('jMessage','Conflicting'),'Conflict handling');
    fill('jBasis','gross');check(includes('jReport','₹120.00'),'Realised P&L');
+   check($('jReport').querySelector('.eqLine'),'Missing realised P&L curve');
    document.querySelector('[data-trade]').click();
    fill('jSetup','three');click('jSave');
    await until(()=>includes('jStatus','Saved'),'Tags not saved');

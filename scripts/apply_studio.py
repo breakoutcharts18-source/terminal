@@ -73,4 +73,14 @@ self.postMessage({...next,out,snapshots:[],revision});
         swap("metadata.source||'Local import'", "metadata.latestProvider||metadata.source||'Local import'")
         swap("metadata.source||'Imported files'", "metadata.latestProvider||metadata.source||'Imported files'")
         swap("metadata.bridgeVersion?'EOD · BRIDGED'", "metadata.bridgeVersion?'EOD · CHECKED DATES'")
+    swap('</head>', '<style>'+read('studio.css')+'</style><script>'+read('lab.js')+'</script></head>')
+    # Retain the application's existing redraw hooks without installing two canvas controllers.
+    replace_range('let chartSeriesCache=new WeakMap();','function csvRows(text){',
+                  'function draw(){window.proChart?.draw()}')
+    swap('const pool=metrics.filter', "Lab.decorate(metrics,data,mode==='demo',"+('remote' if remote else 'false')+");const pool=metrics.filter")
+    swap("window.swingUI?.market();filter();","window.swingUI?.market();window.studio?.market();filter();")
+    swap("renderEarnings();risk();draw();window.swingUI?.stock()","renderEarnings();risk();draw();window.swingUI?.stock();window.studio?.stock()")
+    swap('<b class="num">${fmt(x.close,2)}</b>',"${window.studio?.spark(data[x.symbol])||''}"+'<b class="num">${fmt(x.close,2)}</b>')
+    swap("const a=makeTable(['Metric','Latest','YoY','QoQ']);","window.studio?.trendCard(card,r);const a=makeTable(['Metric','Latest','YoY','QoQ']);")
+    swap('</body></html>', '<script>'+read('chart.js')+'\nwindow.proChart=ChartDesk;</script><script>'+read('studio.js')+'</script></body></html>')
     return html
