@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run('python3','scripts/apply_theme.py',str(personal))
     assert 'id="swingDesk"' in personal.read_text() and 'id="journalBtn"' in personal.read_text()
     run('node','scripts/test_swing.cjs')
+    run('node','scripts/test_studio.cjs',str(personal))
     run('python3','scripts/test_terminal_ui.py',str(personal))
     html.write_bytes(pathlib.Path('index.html').read_bytes())
     run('python3','scripts/apply_eod.py',str(html))

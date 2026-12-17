@@ -1,5 +1,7 @@
 """Limited official MCP connectivity diagnostic. Publishes no NSE market data."""
 import datetime as dt
+import csv
+import hashlib
 import json
 import pathlib
 import sys
@@ -322,11 +324,50 @@ def daily_health():
         info['status'] = safe_error(error)
     return info
 
+
+def archive_hashes():
+    """Independent fingerprints of recent EQ sessions. Publish no symbols or prices."""
+    result = {}
+    days = json.loads(subprocess.check_output([
+        'node','-e',
+        "const s=require('./scripts/swing_engine.js'),d=new Date(s.expected()),a=[];"
+        "while(a.length<5){let k=d.toISOString().slice(0,10);if(s.session(k))a.push(k);d.setUTCDate(d.getUTCDate()-1)}"
+        "console.log(JSON.stringify(a))"],text=True,timeout=5))
+    for day in days:
+        try:
+            date = dt.date.fromisoformat(day)
+            uri = 'https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_'+date.strftime('%d%m%Y')+'.csv'
+            req = urllib.request.Request(uri,headers={'Accept':'text/csv'})
+            with urllib.request.build_opener(NoRedirect()).open(req,timeout=8) as res:
+                rows = csv.reader(res.read(4_000_000).decode('utf-8-sig').splitlines(),skipinitialspace=True)
+            header = [c.strip() for c in next(rows)]
+            if header[:3] != ['SYMBOL','SERIES','DATE1']:
+                continue
+            entries = []
+            for r in rows:
+                if len(r)<11 or r[1].strip()!='EQ':
+                    continue
+                if r[2].strip().upper()!=date.strftime('%d-%b-%Y').upper():
+                    raise ValueError('Session mismatch')
+                entries.append('|'.join(r[i].strip() for i in (0,3,4,5,6,8,10)))
+            if len(entries)>=1000:
+                result[day]=hashlib.sha256(('\n'.join(sorted(entries))).encode()).hexdigest()
+        except Exception as exc:
+            print('Archive check',day,safe_error(exc))
+            if isinstance(exc,urllib.error.HTTPError) and exc.code in (401,403,429):
+                break
+        time.sleep(0.5)
+    return result
+
 if __name__ == '__main__':
     dest = pathlib.Path(sys.argv[1] if len(sys.argv)>1 else 'nse-health.json')
     report = run()
     report['daily_feed'] = daily_health()
     print('Personal snapshot check', json.dumps(report['daily_feed']))
+    try:
+        report['eq_digests'] = archive_hashes()
+    except Exception as exc:
+        print('Archive fingerprints unavailable',safe_error(exc))
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(report,indent=2))
