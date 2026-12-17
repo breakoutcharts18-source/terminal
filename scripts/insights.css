@@ -65,3 +65,10 @@
  .desk #tpChart text{font-size:13px}
  .desk .charttools{flex-wrap:wrap}
 }
+.desk #researchBody .filingBrief{background:var(--tint);border-left:3px solid var(--key);border-radius:5px;margin:10px 0 14px;padding:11px 12px;color:var(--fg);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.desk #researchBody .filingBrief p{font-size:13px;line-height:1.5;margin:5px 0}
+.desk #researchBody .filingBrief .reportSource,.desk #researchBody .reportSource,.desk .mcDetails .reportSource{font-size:11px;line-height:1.5;margin:6px 0;color:var(--faint)}
+.desk #researchBody .reportSource a,.desk #researchBody .legacyResearch>summary{color:var(--key);text-decoration:none;cursor:pointer}
+.desk #researchBody .legacyResearch{border-top:1px solid var(--edge);padding:6px 0;margin:12px 0;max-width:100%}
+.desk #researchBody .legacyResearch>summary{font-size:12px;padding:9px 0}
+.desk #researchBody .filingRetry{margin-top:8px;font-size:12px}

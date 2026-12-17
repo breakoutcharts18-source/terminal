@@ -124,14 +124,15 @@
     const business=scope==='story';
     const calls=kit.calls(posts,documents.get(sym)||[],window.businessStoryEngine?.mcapRows(sym)||[]);
     const filing=(r,label='NSE')=>r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`:'';
-    const details=(r,full)=>`<div class="feedLine"><time>${esc(r.date)}</time> <b>${esc(r.subject)}</b> ${filing(r)}${full&&r.text?`<p>${esc(r.text)}</p>`:''}</div>`;
-    const rows=posts.map(r=>({...r,type:kit.category(r)}));
+    const alternates=r=>r.related?.length?`<details data-section="extra-${esc(r.date)}-${esc(r.type)}"><summary>Other filings that day (${r.related.length})</summary>${r.related.map(item=>`<p>${esc(item.text||item.subject)} ${filing(item,item.origin==='Snapshot'?'Archive':'NSE')}</p>`).join('')}</details>`:'';
+    const details=(r,full)=>`<div class="feedLine"><time>${esc(r.date)}</time> <b>${esc(kit.callTypes.includes(r.type)?r.type:r.subject)}</b> ${filing(r)}${full&&r.text?`<p>${esc(r.text)}</p>`:''}${alternates(r)}</div>`;
+    const rows=kit.groupFilings(posts.map(r=>({...r,type:kit.category(r)})));
     const list=business?rows.filter(r=>!kit.callTypes.includes(r.type)):rows.filter(r=>r.type==='Results'||kit.callTypes.includes(r.type));
     const transcript=calls.find(r=>r.type==='Transcript'&&r.link);
     const other=calls.filter(r=>r!==transcript);
     const doc=r=>`<div class="feedLine callDoc"><div class="callHead"><b>${esc(r.type)}</b>${filing(r,'Open filing')}</div>
       <small>Filed ${esc(r.date)} · ${esc(r.origin==='Snapshot'?'MCapital snapshot':r.origin)}</small>
-      <p>${esc(r.text||r.subject)}</p>${r.note?`<p class="snapshotNote"><strong>MCapital · AI note, Dec 2026</strong><br>${esc(r.note)}</p>`:''}</div>`;
+      <p>${esc(r.text||r.subject)}</p>${alternates(r)}${r.note?`<details data-section="note-${esc(r.date)}"><summary>Archived AI note · MCapital · Dec 2026</summary><p class="snapshotNote">${esc(r.note)}</p></details>`:''}</div>`;
     const library=`<section class="callLibrary"><h4>Concalls & presentations</h4>
       ${transcript?doc(transcript):'<p>No linked transcript in the available filings.</p>'}
       ${other.slice(0,transcript?1:2).map(doc).join('')}
@@ -141,7 +142,7 @@
     const state=busy?'Checking feeds…':!feeds.announcements?'Announcements unavailable':showDate('announcements')+notice('announcements');
     const val=n=>finite(n)?fmt(n,2)+'%':'—';
     node.innerHTML=`<div class="sw-row sw-between"><b class="sw-kicker">Automatic research</b><button class="sw-link" data-health>Data health</button></div>
-      <small>NSE via EkDost · ${esc(state)}</small>
+      <small>Announcements · NSE via EkDost · ${esc(state)}</small>
       ${business?library:`<button type="button" class="sw-link showCalls" data-calls>Concalls & presentations →</button>`}
       ${events.length?`<h4>Upcoming · ${esc(showDate('events')+notice('events'))}</h4>${events.slice(0,3).map(r=>details(r,true)).join('')}`:''}
       ${pledge&&scope==='finance'?`<p>Promoter holding ${val(pledge.promoter)} · Pledged share of promoter stake ${val(pledge.pledged)}<br><small>Reported ${esc(pledge.date)}${esc(notice('pledge'))}</small></p>`:''}
@@ -166,6 +167,7 @@
   }
   function health(host){
     const {source,latest}=window.swingUI.session;
+    const [results,holders,profiles,errors]=window.filingDesk?.diagnostics()||[0,0,0,0];
     const state=mode==='demo'?'Demo · enable Sync once for personal EOD prices':Swing.fresh(latest)||'Last completed session loaded';
     const line=(label,info,when)=>`<div class="dataRow"><b>${esc(label)}</b><span>${esc(info)}</span><small>${esc(when)}</small></div>`;
     host.innerHTML=`<div class="sw-call"><b>${esc(state)}</b><p>${esc(source)} · ${esc(latest||'No date')} · ${metrics.length} histories · ${metrics.filter(x=>x.unverifiedBridge).length} flagged</p></div>
@@ -177,7 +179,8 @@
       }).join('')}
       ${line('Concalls and presentations','NSE filing links · 45-day source window','Business separates transcripts from notices. Up to 24 linked documents per company from the past year are retained on this device when seen. Coverage can have gaps.')}
       ${line('Call notes','Dated MCapital snapshot','New filings are classified by title and description. The terminal does not read or summarise new PDFs.')}
-      ${line('Financials','Quarterly and annual reports','Dated figures appear in Research. TradingView opens separately.')}
+      ${line('Company filings',results+' quarterly · '+holders+' ownership · '+profiles+' profiles loaded','Public Fundamentals Desk feed. Checked on demand by symbol group and hourly while open. Figures are extracted automatically. Verify the linked filing.'+(errors?' '+errors+' file checks failed. Saved or archived data may appear.':''))}
+      ${line('Quarterly analysis','Calculated from filings','Reported figures and exact matching periods only. Estimates use the loaded close. Company descriptions are third-party summaries.')}
       ${line('Annual statements and activities','Phddata · where covered','Fetched by symbol. The fiscal year is shown on each record.')}
       ${line('MCapital tables and notes','Dated reference only','Original export dates apply. Excluded from the automatic price studies.')}
       <p>Research checks every 30 minutes while the terminal is visible in actual mode. The source publishes on its own schedule. ${localOnly?'Storage is unavailable. Data may last only for this session.':''}</p>

@@ -84,39 +84,138 @@ function loadReport(host,sym,kind,render){
   }
   refresh();
 }
+function refLink(container,label,url){
+  const a=e('a',label+' ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+  container.append(a);
+}
+const deskLink='https://vs916491-maker.github.io/NSE-fundamentals-desk/';
+function deskCredit(host,item,label){
+  const p=e('p',undefined,'reportSource');
+  p.append(document.createTextNode((item.saved?'Saved copy · ':'')+label+' · '));
+  refLink(p,'Fundamentals Desk',deskLink);
+  if(item.url){p.append(document.createTextNode(' · '));refLink(p,'NSE filing',item.url)}
+  host.append(p);
+}
+function archiveBlock(title){
+  const details=e('details',undefined,'legacyResearch');
+  details.append(e('summary',title+' · MCapital · '+mcDate));
+  return details;
+}
 function profileReport(overview,sym){
-  const company=mcFull.m[sym]?.[0]||referenceMaster[sym]?.name;
-  const sector=instrumentMaster[sym]?.industry||window.autoResearch?.sector(sym)||referenceMaster[sym]?.sector;
-  const summary=[company,sector].filter(Boolean).join(' · ');
-  if(summary)overview.append(e('p',summary,'storyMeta'));
-  const mount=e('div');overview.append(mount);
-  loadReport(mount,sym,'profile',(parent,record)=>{
+  const profile=e('div'),activities=e('div');
+  overview.append(profile,activities);
+  function paint(){
+    if(!overview.isConnected||sym!==selected||mode!=='actual')return;
+    const record=reports.profiles.get(sym);
+    const company=qRecords.get(sym)?.name||mcFull.m[sym]?.[0]||referenceMaster[sym]?.name;
+    const sector=record?.industry||instrumentMaster[sym]?.industry||window.autoResearch?.sector(sym)||referenceMaster[sym]?.sector;
+    profile.replaceChildren(e('p',[company,sector].filter(Boolean).join(' · '),'storyMeta'));
+    if(record){
+      profile.append(e('p',record.description));
+      deskCredit(profile,record,'Third-party overview · checked '+record.checked);
+    }
+    activities.hidden=!!record;
+  }
+  paint();
+  reports.load(sym,'profiles').then(paint);
+  loadReport(activities,sym,'profile',(parent,record)=>{
     parent.append(e('p',record.year+' · Reported activities','storyMeta'));
     for(const item of record.items)parent.append(e('p',item.description+(item.share?' · '+item.share+'% of turnover':'')));
     const credit=e('p',undefined,'annualCredit');
-    for(const [label,url] of [['BRSR dataset',activityRootLink+encodeURIComponent(sym)+'.json'],['CC BY 4.0',annualLicense]]){
-      const a=e('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';
-      credit.append(a,document.createTextNode(' · '));
-    }
-    credit.append(document.createTextNode('Automatically extracted. Verify the original filing.'));
+    refLink(credit,'BRSR dataset',activityRootLink+encodeURIComponent(sym)+'.json');
+    credit.append(document.createTextNode(' · '));refLink(credit,'CC BY 4.0',annualLicense);
+    credit.append(document.createTextNode(' · Automatically extracted. Verify the original filing.'));
     parent.append(credit);return true;
   });
+}
+function resultsReadout(parent,q){
+  const x=qStats(q);
+  const box=e('section',undefined,'filingBrief');
+  box.append(e('b','Quarter ended '+x.row.end+' · '+q.basis));
+  const direction=(v,label)=>label+(v===0?' was flat':v>0?' rose ':' fell ')+(v===0?'':fmt(Math.abs(v),1)+'%');
+  const lines=[];
+  if(qNum(x.sales)&&qNum(x.pat))lines.push(direction(x.sales,'Revenue')+' and '+direction(x.pat,'net profit')+' year over year.');
+  else lines.push('Revenue ₹'+fmt(x.row.revenue,1)+' cr · Net profit ₹'+fmt(x.row.pat,1)+' cr.');
+  if(qNum(x.margin)&&qNum(x.marginYoY))lines.push('Net margin '+fmt(x.margin,1)+'% ('+(x.marginYoY>0?'+':'')+fmt(x.marginYoY,1)+' pp YoY).');
+  box.append(e('p',lines.join(' ')));
+  deskCredit(box,q,'Calculated from results · filed '+q.filed);
+  parent.append(box);
+}
+function businessReadout(host,sym){
+  const update=()=>{
+    if(!host.isConnected||mode!=='actual'||selected!==sym||tab!=='story')return;
+    const q=qRecords.get(sym);host.replaceChildren();
+    if(q?.automatic)resultsReadout(host,q);
+  };
+  update();reports.load(sym,'fund').then(update);
+}
+function ownershipBlock(parent,sym){
+  function paint(){
+    if(!parent.isConnected||mode!=='actual'||selected!==sym||tab!=='finance')return;
+    const rec=reports.owners.get(sym);
+    if(!rec)return;
+    parent.replaceChildren();
+    const card=mcPanel(parent,'Shareholding · '+rec.qe);
+    const rows=[];
+    for(const [key,label] of [['promoter','Promoter'],['fii','FII'],['dii','DII'],['mf','Mutual funds'],['public','Public']]){
+      const v=rec.values[key];if(!v)continue;
+      rows.push([label,fmt(v[0],2)+'%',qNum(v[1])?(v[1]>0?'+':'')+fmt(v[1],2)+' pp':'—']);
+    }
+    card.append(mcTable(['Holder','Reported','QoQ change'],rows));
+    card.append(e('p','Categories overlap. Changes are in percentage points.','reportSource'));
+    deskCredit(card,rec,'Filed '+rec.filed);
+  }
+  paint();reports.ownership().then(paint);
 }
 function companyReports(host,sym){
   const auto=e('div'),native=e('div',undefined,'companyReports');
   host.append(auto,native);
   window.autoResearch?.panel(auto,sym,'finance');
   native.append(researchBar(sym+' financials',sym));
-  const q=qRecords.get(sym);
-  if(q?.rows?.length){
-    if(q.mc)native.append(e('p','MCapital export · '+q.filed,'reportSource'));
-    reportCard(native,mount=>qRender(mount,sym),'Quarterly results');
+  const figures=e('div'),holders=e('div'),annual=e('div',undefined,'annualReport');
+  const archive=archiveBlock('Reference tables');
+  native.append(figures,holders,annual,archive);
+  const referenceQ=e('div'),ref=e('div');archive.append(referenceQ,ref);
+  for(const [render,title] of [[mcSummary,'Key metrics'],[mcOwnership,'Shareholding'],[mcValuation,'Valuations'],[mcStatements,'Reported statements']])
+    reportCard(ref,m=>render(m,sym),title);
+  archive.hidden=!ref.childElementCount;
+  function paint(checking){
+    if(!host.isConnected||selected!==sym||tab!=='finance'||mode!=='actual')return;
+    const q=qRecords.get(sym),open=figures.querySelector('details[open]')?.className;
+    figures.replaceChildren();
+    if(q?.automatic){
+      resultsReadout(figures,q);
+      const original=reports.exportQuarters.get(sym);
+      if(original&&!referenceQ.childElementCount){
+        reportCard(referenceQ,element=>qRender(element,sym,original),'Archived quarters');
+        archive.hidden=false;
+      }
+      if(original?.rows[0]?.end===q.rows[0].end&&['revenue','pat'].some(key=>{
+        const a=original.rows[0][key],b=q.rows[0][key];
+        return qNum(a)&&qNum(b)&&Math.abs(a-b)>Math.max(1,Math.abs(b)*.10);
+      }))figures.append(e('p','Revenue or profit differs from the dated export by over 10%. Check the reporting basis and linked filing.','qCaution'));
+      const quote=reports.price(sym);
+      const grid=e('div',undefined,'mcMetricGrid');
+      for(const [label,val,digits,suffix] of [['Trailing EPS',q.eps,2,''],['Est. P/E',quote.pe,1,'×'],['Est. market cap (₹ cr)',quote.cap,0,'']]){
+        if(!qNum(val))continue;
+        const item=e('div');item.append(e('small',label),e('b',fmt(val,digits)+suffix));grid.append(item);
+      }
+      if(grid.childElementCount){
+        figures.append(grid,e('p','Four quarters through '+q.rows[0].end+(quote.date?' · Close '+quote.date+' · Filing-based estimates, subject to share changes.':''),'reportSource'));
+      }
+    }else if(q?.mc){
+      figures.append(e('p',(checking?'Checking filings · ':'No newer usable filing loaded · ')+'MCapital reference '+q.filed,'reportSource'));
+    }
+    if(q?.rows?.length)reportCard(figures,mount=>qRender(mount,sym),'Quarterly results');
+    else if(!checking)noticeRow(figures,'No quarterly figures for '+sym+' in the current dataset.');
+    if(open)for(const item of figures.querySelectorAll('details'))if(item.className===open)item.open=true;
+    if(!checking&&(q?.saved||!q?.automatic)){
+      const refresh=e('button','Check filings again','filingRetry');
+      refresh.type='button';refresh.onclick=()=>{refresh.disabled=true;reports.load(sym,'fund',true).then(()=>paint(false))};
+      figures.append(refresh);
+    }
   }
-  reportCard(native,mount=>mcSummary(mount,sym),'Key metrics');
-  const annual=e('div',undefined,'annualReport');native.append(annual);
+  paint(true);reports.load(sym,'fund').then(()=>paint(false));
+  ownershipBlock(holders,sym);
   loadReport(annual,sym,'annual',(element,record)=>annualSummary(element,record,false));
-  reportCard(native,mount=>mcOwnership(mount,sym),'Shareholding');
-  reportCard(native,mount=>mcValuation(mount,sym),'Valuations');
-  reportCard(native,mount=>mcStatements(mount,sym),'Reported statements');
-  if(!q?.rows?.length)noticeRow(native,'No quarterly figures for '+sym+' in the current dataset.');
 }

@@ -130,8 +130,22 @@ function researchFeeds(){
     for(const [date,tags,note,link,title] of snapshot){
       if(tags.includes('earnings_call'))add({date,subject:'Earnings call',text:title,link,note},'Snapshot');
     }
-    return [...items.values()].sort((a,b)=>b.date.localeCompare(a.date));
+    return groupFilings([...items.values()].sort((a,b)=>b.date.localeCompare(a.date)));
   }
-  return {specs,parse,exchange,accept,updateStamp,validDate,category,calls,remember,callTypes};
+  function groupFilings(records){
+    // Group links for the same day without discarding corrections or the
+    // alternative exchange attachment. Keep other same-day events distinct.
+    const grouped=new Map();
+    for(const r of records){
+      const id=JSON.stringify([r.date,r.type,...(r.type==='Transcript'?[]:[r.subject,r.text])]);
+      if(!grouped.has(id)){grouped.set(id,{...r,related:[]});continue}
+      const prior=grouped.get(id);
+      if(!prior.link&&r.link){grouped.set(id,{...r,related:prior.related});continue}
+      if(prior.note===undefined&&r.note)prior.note=r.note;
+      if(r.link&&key(prior)!==key(r)&&!prior.related.some(s=>key(s)===key(r)))prior.related.push(r);
+    }
+    return [...grouped.values()];
+  }
+  return {specs,parse,exchange,accept,updateStamp,validDate,category,calls,remember,callTypes,groupFilings};
 }
 if(typeof module!=='undefined')module.exports=researchFeeds();

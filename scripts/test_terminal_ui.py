@@ -88,8 +88,24 @@ smoke = r"""
      }
      click('clearPreset');
      const originalFetch=window.fetch.bind(window);
+     const mockReports=uri=>{
+       if(!uri.includes('NSE-fundamentals-desk/'))return null;
+       const x='https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_TEST.html';
+       if(uri.endsWith('/index.json'))return Response.json({holdings_qe:['2026-09-30']});
+       if(uri.endsWith('/holdings/2026-09-30.json'))return Response.json({qe:'2026-09-30',rows:{
+         DIVISLAB:{sym:'DIVISLAB',qe:'2026-09-30',filed:'09-OCT-2026',xbrl:x,fii:12.37,dii:31,promoter:40,public:60}}});
+       if(uri.endsWith('/fund/D.json'))return Response.json({DIVISLAB:{
+         n:'Synthetic fixture',qe:'2026-09-30',nat:'Consolidated',filed:'07-Nov-2026 12:00:01',x,
+         q:{s:'2026-07-01',e:'2026-09-30',rev:120,pat:20,eps:13.57},
+         py:{s:'2025-07-01',e:'2025-09-30',rev:100,pat:10,eps:9.35}
+       }});
+       if(uri.endsWith('/profiles/D.json'))return Response.json({DIVISLAB:{
+         ind:'Testing',d:'Fixture business profile used when the annual tables are empty.'}});
+       return new Response('',{status:503});
+     };
      window.fetch=async (url,opts)=>{
        const uri=String(url);
+       if(uri.includes('NSE-fundamentals-desk/'))return mockReports(uri);
        if(uri.endsWith('research-health.json'))return Response.json({});
        if(uri.includes('ekdost-nse-data/')){
          if(uri.endsWith('/status.json'))return Response.json({updated:'2025-12-01 10:00 IST',parts:{industry:'ok',events:'ok',pledge:'ok',announcements:'ok'}});
@@ -97,6 +113,8 @@ smoke = r"""
          const k=uri.endsWith('/ann.csv')?'announcements':uri.endsWith('/pledge.csv')?'pledge':'industry';
          const csv=[researchFeeds().specs[k][1]];
          if(k==='announcements')csv.push(
+           '2026-11-13,DIVISLAB,Analyst updates,Transcript of conference call,https://nsearchives.nseindia.com/first.pdf',
+           '2026-11-13,DIVISLAB,Analyst updates,Transcript,https://nsearchives.nseindia.com/second.pdf',
            '2025-11-24,ROSSARI,Analysts/Institutional Investor Meet/Con. Call Updates,Sample meeting notice,https://nsearchives.nseindia.com/event.pdf',
            '2025-11-23,ROSSARI,Investor presentation,Sample deck,https://nsearchives.nseindia.com/deck.pdf',
            '2025-11-22,ROSSARI,Order win,Sample order,https://nsearchives.nseindia.com/order.pdf',
@@ -114,7 +132,7 @@ smoke = r"""
      setMode('actual');
      await until(()=>window.autoResearch.sector('TEST')==='Test industry','Auto sector missing');
      const targetPanel=document.createElement('div');
-     await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Earnings call')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
+     await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Call or meeting notice')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
      click('swingTab');
      check(!filtered.length&&$('scSave').disabled&&includes('scStatus','Sync'),'Stale Swing results');
@@ -125,6 +143,7 @@ smoke = r"""
      let available=false,release;
      window.fetch=async (url,opts)=>{
        const uri=String(url);
+       if(uri.includes('NSE-fundamentals-desk/'))return mockReports(uri);
        if(uri.endsWith('/annual/ROSSARI.json')&&available)
          return Response.json({s:'ROSSARI',years:[2024,2025],b:{standalone:{o:[],k:{revenue:[120,150],profit:[5,7]}}}});
        if(uri.endsWith('/annual/SLOW.json'))return new Promise(resolve=>{release=resolve});
@@ -132,7 +151,7 @@ smoke = r"""
          return Response.json({symbol:'ROSSARI',years:{'2024-2025':{A:[{r:[['Product/Service','% of total Turnover'],['Sample activity','70']]}]}}});
        return new Response('',{status:503});
      };
-     for(const s of ['ROSSARI','SLOW','NOFEED'])actual[s]=actual.TEST.map(row=>[...row]);
+     for(const s of ['ROSSARI','SLOW','NOFEED','DIVISLAB'])actual[s]=actual.TEST.map(row=>[...row]);
      setMode('actual');
      const researchTab=key=>document.querySelector('[data-research="'+key+'"]').click();
      window.studio.view('research');researchTab('finance');select('ROSSARI');
@@ -170,6 +189,19 @@ smoke = r"""
      check(includes('storyMount','No linked transcript')&&!$('storyMount').querySelector('.callDoc'),'Call filing leaked between companies');
      researchTab('story');select('ROSSARI');
      await until(()=>includes('storyMount','Sample activity'),'Cached business data lost');
+     select('DIVISLAB');researchTab('finance');
+     await until(()=>includes('providerV07','13.57')&&includes('providerV07','12.37%')&&includes('providerV07','Revenue rose 20.0%'),'Filing data missing');
+     const top=$('providerV07').querySelector('.qCard');
+     check(top.textContent.includes('13.57')&&top.textContent.includes('Consolidated')&&!top.textContent.includes('MCapital'),'Wrong quarter source');
+     check($('providerV07').querySelector('.legacyResearch .qCard')&&!$('providerV07').querySelector('.legacyResearch').open,'Missing reference archive');
+     check($('researchBody').scrollWidth<=$('researchBody').clientWidth+2,'Updated quarter overflow');
+     researchTab('story');
+     await until(()=>includes('storyMount','Fixture business profile'),'Secondary profile missing');
+     check(![...$('storyMount').querySelectorAll('.reportNotice')].some(n=>n.offsetHeight),'Failed primary profile visible');
+     check($('storyMount').querySelectorAll('.callDoc').length===1&&$('storyMount').querySelectorAll('.callDoc a').length>=2,'Duplicate DIVISLAB transcripts');
+     check(includes('storyMount','Revenue rose 20.0%')&&$('researchBody').scrollWidth<=$('researchBody').clientWidth+2,'Business filing brief missing or overflowing');
+     select('NOFEED');
+     check(!includes('storyMount','Fixture business profile')&&!includes('storyMount','Revenue rose'),'Previous issuer leaked');
      window.fetch=originalFetch;
      window.studio.view('scan');select('TEST');
      if(innerWidth>1000){await checkRecovery();return}

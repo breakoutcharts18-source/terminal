@@ -88,3 +88,42 @@ assert.equal(feeds.calls([],stored.get('TEST'),[])[1].origin,'Saved NSE filing')
 assert.equal(feeds.calls([{...deck,link:'https://fake.nseindia.com/deck.pdf'}],[],[])[0].link,'');
 assert.equal(feeds.calls([],[],[[transcript.date,['earnings_call'],'','https://www.bseindia.com.evil.invalid/',transcript.text]])[0].link,'');
 console.log('Regime, replay isolation, rotations, failed and incomplete breaks, execution and research validation passed.');
+const filings=require('./filing_data.js');
+const filingUrl='https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_123_WEB.html';
+const fixture={n:'Synthetic company',nat:'Consolidated',qe:'2026-09-30',filed:'10-Nov-2026 10:01:12',x:filingUrl,
+  q:{s:'2026-07-01',e:'2026-09-30',rev:120,pat:12,eps:1.2,op:24},
+  py:{s:'2025-07-01',e:'2025-09-30',rev:80,pat:8,eps:0.8},
+  qs:['2025-12-31','2026-03-31','2026-06-30'].map(e=>({e,rev:100,pat:10,eps:1})),
+  sh:100000000,ttm:{eps:4.2}};
+const parse=o=>filings.quarter({...fixture,...o},'2026-12-17');
+const parsed=parse({});
+assert.equal(parsed.rows.length,5);assert.equal(parsed.rows[0].opMargin,20);
+assert.equal(parsed.filed,'2026-11-10');
+assert.equal(parse({filed:'12-Feb-2027'}),null);
+assert.equal(parse({filed:'31-Nov-2026'}),null);
+assert.equal(parse({x:filingUrl.replace('nseindia.com','nseindia.com.bad.invalid')}),null);
+assert.equal(parse({q:{...fixture.q,s:'2026-04-01'}}),null);
+assert.equal(parse({q:{...fixture.q,pat:null}}),null);
+assert.equal(parse({nat:'Unknown'}),null);
+assert.equal(parse({qs:[]}).eps,null);
+assert.equal(parse({sh:700}).shares,null);
+assert.equal(parse({ttm:{eps:400}}).eps,null);
+assert.equal(parse({finco:true}).rows[0].opProfit,null);
+assert(filings.prefer({mc:true,filed:'2026-12-13',rows:[{end:'2026-09-30'}]},parsed));
+assert(!filings.prefer({mc:true,rows:[{end:'2026-12-31'}]},parsed));
+assert(!filings.prefer(parsed,parse({nat:'Standalone'})));
+assert(!filings.prefer(parsed,parse({filed:'09-Nov-2026'})));
+assert.deepEqual(filings.quote(parsed,{close:42,date:'2026-12-17'}),{pe:10,cap:420,date:'2026-12-17'});
+for(const input of [{stale:true},{unverifiedBridge:true},{date:'2026-10-31'},{date:'2027-09-30'}])
+  assert.deepEqual(filings.quote(parsed,{close:42,date:'2026-12-17',...input}),{});
+const h={sym:'TEST',qe:'2026-09-30',filed:'12-OCT-2026',promoter:30,public:70,fii:12,fii_chg:1,xbrl:filingUrl};
+const holding=r=>filings.ownership('TEST',{...h,...r},h.qe,'2026-12-17');
+assert.deepEqual(holding({}).values.fii,[12,1]);
+assert.equal(holding({public:80}),null);assert.equal(holding({sym:'WRONG'}),null);
+assert.equal(filings.profile({d:'<script>untrusted markup in text</script>'}),null);
+const second='https://www.bseindia.com/other.pdf';
+const grouped=feeds.calls([transcript],[],[[transcript.date,['earnings_call'],'Archived',second,'Transcript of conference call']]);
+assert.equal(grouped.length,1);
+assert.equal(grouped[0].link,transcript.link);assert.equal(grouped[0].related[0].link,second);
+assert.equal(feeds.groupFilings([{...notice,type:'Notice'},{...notice,type:'Notice',text:'Distinct'}]).length,2);
+console.log('Filing source, periods, holdings, estimates, fallback order and transcript grouping passed.');
