@@ -1,0 +1,52 @@
+.desk #tape[open]{width:min(1030px,96vw);background:var(--pane);color:var(--fg);border-color:var(--edge)}
+.desk #tape.travel::backdrop{background:#0e151c;backdrop-filter:none}
+#tape .sw-head{flex:none}
+#tape .sw-head h2{font-size:17px;letter-spacing:-.4px}
+#tape .sw-main{padding:15px 20px 21px}
+#tape .tapeNav{margin:12px 0 15px;border-bottom:1px solid var(--edge);padding:0 0 12px;gap:5px}
+#tape .tapeNav button{color:var(--faint);padding:8px 12px;font-size:12px;font-weight:570;border-color:transparent}
+#tape .tapeNav .sw-active{color:var(--key);background:var(--tint);border-color:var(--edge)}
+#tape .sw-scroll{max-height:44vh}
+#tape th,#tape td{padding:10px 8px}
+#tape td button{font-size:12px}
+#tape .sw-call{background:var(--tint);color:var(--fg)}
+#tape p,.liveResearch p{font-size:12px;line-height:1.55;color:var(--faint)}
+#tape h3,.liveResearch h4{font-size:13px;margin:14px 0 5px;color:var(--fg)}
+.tpBar{display:inline-block;width:38px;height:5px;border-radius:4px;background:var(--edge);overflow:hidden;vertical-align:middle}
+.tpBar i{display:block;background:var(--key);height:100%}
+.tpAlert:after{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:5px;vertical-align:middle;background:#e5a348}
+#tpChart svg{display:block;width:100%;max-height:52vh;background:var(--pane);margin:9px 0 13px}
+#tpChart text{font-size:11px;fill:var(--faint)}
+#tpRead,#tpNote{font-size:12px;color:var(--faint);line-height:1.7}
+#tpRead b{color:var(--fg)}
+.tpFast{color:#338de0}.tpSlow{color:#a27ce6}
+.dataRow{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1.6fr) minmax(0,2fr);align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid var(--edge);font-size:12px}
+.dataRow small,.liveResearch small{font-size:11px;color:var(--faint);line-height:1.4}
+.liveResearch{border-bottom:1px solid var(--edge);margin-bottom:13px;padding-bottom:5px;overflow-wrap:anywhere}
+.liveResearch .feedLine{font-size:12px;line-height:1.45;padding:7px 0;border-top:1px solid var(--edge)}
+.feedLine time{font-size:11px;color:var(--faint)}
+.liveResearch .feedLine p{margin:3px 0}
+.liveResearch a,.desk #tape a{color:var(--key);text-decoration:none;font-weight:560}
+.liveResearch a:hover,.desk #tape a:hover{text-decoration:underline}
+.desk #researchBody .annualMore.providerAuto{border:1px solid var(--edge);border-radius:8px;padding:9px;margin-bottom:15px;background:var(--pane)}
+.providerAuto summary{font-size:12px;cursor:pointer;font-weight:600;color:var(--key)}
+.desk .tradingview-widget-container iframe{border:0;width:100%;display:block}
+@media(min-width:761px) and (max-width:1200px){
+ .desk header{gap:7px;padding:0 8px}.desk header #mode:not(.demo){display:none}
+ .desk #deskNav button{font-size:11px;padding:6px 7px}.desk header .toolbar button{padding:7px}
+}
+@media(min-width:761px) and (max-width:980px){
+ .desk header .x-brand span,.desk header #mode{display:none}
+ .desk header .toolbar{gap:3px}.desk header .toolbar button,.desk header .utilityMenu summary{font-size:11px;padding:5px}
+}
+@media(max-width:760px){
+ .desk .mobiletabs button{font-size:11px;padding:8px 2px}
+ .desk #tape .sw-main{padding:10px}
+ .desk #tape .tapeNav button{padding:8px 6px;font-size:11px}
+ .desk #tape .tapeNav{gap:3px}
+ .desk #tape .sw-head{padding:11px}
+ .dataRow{grid-template-columns:1fr;gap:4px}
+ .desk #tpRead,.desk #tpNote{font-size:11px}
+ .desk #tpChart text{font-size:13px}
+ .desk .charttools{flex-wrap:wrap}
+}

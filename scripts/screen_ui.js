@@ -32,7 +32,7 @@
     $('scClose').onclick=()=>dialog.close();
     if(!dialog.open)dialog.showModal();
   }
-  let active=false,board,oldSearch='',rows,paused,storageWarning='',ruleMode,rules,book;
+  let active=false,board,oldSearch='',rows,paused,storageWarning='',ruleMode,rules,book,automatic=[];
   const key=type=>root+mode+':'+type;
   function read(type){
     try{return JSON.parse(localStorage.getItem(key(type))||'null')}
@@ -42,12 +42,12 @@
     try{localStorage.setItem(key(type),JSON.stringify(val));storageWarning='';return true}
     catch{storageWarning='Could not save in this browser.';return false}
   }
-  function archive(){
-    const a=read('archive');
+  function archive(type='archive'){
+    const a=read(type);
     return Array.isArray(a)?a.filter(x=>x&&/^\d{4}-\d\d-\d\d$/.test(x.date)&&Array.isArray(x.picks)&&x.picks.every(p=>p&&typeof p.s==='string')):[];
   }
   function load(){
-    ruleMode=mode;rules=S.config(read('rules'));book=archive();
+    ruleMode=mode;rules=S.config(read('rules'));book=archive();automatic=mode==='actual'?archive('auto'):[];
   }
   function describe(c){
     return `RS ≥ ${c.rs} · ₹${c.turn} cr+ · ${trends[c.trend]}${c.rising?' · RS rising':''}${c.verified?' · Verified only':''} · ${sorts[c.sort]}`;
@@ -101,7 +101,7 @@
     const {message,saved,canSave}=saveState();
     $('scSave').disabled=!canSave;
     $('scSave').textContent=saved?'Saved ✓':board.list.length?'Save top '+Math.min(board.list.length,10):'Save top 10';
-    $('scReview').textContent='Review'+(book.length?' ('+book.length+')':'');
+    $('scReview').textContent='Review'+(book.length+automatic.length?' ('+(book.length+automatic.length)+')':'');
     let note='';
     if(!paused&&query()){
       const d=board.details.get(query());
@@ -109,7 +109,7 @@
         note=query()+' · '+(d.why.join(' · ')||'Outside this group. '+(d.tags.length?d.name:'Leader without a setup.'));
       }else if(!filtered.length)note='No matches. Enter a full symbol to check its rules.';
     }
-    $('scStatus').textContent=storageWarning||note||message;
+    $('scStatus').textContent=storageWarning||note||(!paused&&automatic[0]?.date===current().latest&&!query()&&!saved?'Auto list saved · Review to track it. Save a separate list above.':message);
     $('scStatus').classList.toggle('sw-warning',!!(storageWarning||paused||note));
   }
   function stock(){
@@ -142,13 +142,22 @@
     status();
   }
   const pct=v=>finite(v)?`<span class="${v>0?'sw-up':v<0?'sw-down':''}">${v>0?'+':''}${fmt(v,2)}%</span>`:v==='check'?'Check':'Pending';
-  function review(){
+  function review(type){
     book=archive();
+    automatic=mode==='actual'?archive('auto'):[];
+    const auto=type==='auto'||(!type&&automatic.length);
+    const lists=auto?automatic:book;
     const label=mode==='demo'?'Synthetic demo':'End of day';
     show('Shortlist review',`<div class="sw-row sw-between"><div class="sw-kicker">${label} · This browser</div>
-      ${book.length?`<select aria-label="Saved session" id="scDate">${book.map((x,i)=>`<option value="${i}">${esc(x.date)} · ${S.presets[S.config(x.config).group]}</option>`).join('')}</select>`:''}</div>
+      ${lists.length?`<select aria-label="Saved session" id="scDate">${lists.map((x,i)=>`<option value="${i}">${esc(x.date)} · ${S.presets[S.config(x.config).group]}</option>`).join('')}</select>`:''}</div>
+      ${mode==='actual'?`<div class="sw-row"><button id="scAuto" class="${auto?'sw-active':''}">Automatic · ${automatic.length}</button><button id="scManual" class="${auto?'':'sw-active'}">Manual · ${book.length}</button></div>
+      <p>Automatic lists use your saved rules at the first fresh scan after the close, before the next open. No retrospective entries. Keep using the same browser.</p>`:''}
       <div id="scOutcomes"></div>` ,true);
-    if(!book.length){
+    if(mode==='actual'){
+      $('scAuto').onclick=()=>review('auto');
+      $('scManual').onclick=()=>review('manual');
+    }
+    if(!lists.length){
       $('scOutcomes').textContent=storageWarning||'No saved lists yet. Save up to ten ranked stocks after a session, then return after 5, 10 and 20 trading days to compare closes.';
       return;
     }
@@ -156,7 +165,7 @@
     // Keep results separate from the trade journal. A provider change needs manual review.
     const evaluate=x=>S.follow(x,x.source===source?data:{},latest||'',Swing.session,flags);
     const calc=()=>{
-      const x=book[+$('scDate').value],c=S.config(x.config);
+      const x=lists[+$('scDate').value],c=S.config(x.config);
       const {results,summary}=evaluate(x);
       const sourceChange=x.source!==source;
       const dates=S.datesAfter(x.date,Swing.session);
@@ -170,13 +179,13 @@
         <div id="scBySetup"></div>
         <p>Each result compares the saved close with a later close. Averages give each valid row equal weight. Actual fills, fees, stops and dividends are outside this study.</p>
         <p>“Check” means history changed, was flagged or is incomplete. It is excluded from averages. Dates outside 2026 use estimated weekdays. Check corporate actions and small samples before drawing conclusions.</p>`;
-      if(book.length>1){
-        const all=book.map(evaluate),stats=new Map();
+      if(lists.length>1){
+        const all=lists.map(evaluate),stats=new Map();
         for(const day of all)for(const row of day.results){
           if(!stats.has(row.setup))stats.set(row.setup,S.horizons.map(()=>[]));
           row.values.forEach((v,i)=>{if(finite(v))stats.get(row.setup)[i].push(v)});
         }
-        $('scBySetup').innerHTML=`<details><summary>Compare setups across ${book.length} saved sessions</summary>
+        $('scBySetup').innerHTML=`<details><summary>Compare setups across ${lists.length} saved sessions</summary>
           <p>Mean change and number of completed observations. Rules may vary. Repeated stocks and overlapping windows count each time.</p>
           <div class="sw-scroll"><table><thead><tr><th>Primary setup</th><th>+5</th><th>+10</th><th>+20</th></tr></thead>
           <tbody>${[...stats].map(([name,groups])=>`<tr><td>${esc(name)}</td>${groups.map(v=>`<td>${v.length?pct(mean(v))+' ('+v.length+')':'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
@@ -240,9 +249,21 @@
   };
   $('scEdit').onclick=()=>settings(rules);
   $('scSave').onclick=save;
-  $('scReview').onclick=review;
-  window.swingPanel={stock,label:x=>active&&board?.details.get(x.symbol)?.name};
+  $('scReview').onclick=()=>review();
+  function capture(){
+    if(mode!=='actual'||blocked()||document.hidden)return;
+    const {latest,source,view}=current(),clock=S.clock(latest,Swing.session);
+    if(!clock.canSave||!metrics.some(x=>finite(x.rs)&&!x.stale))return;
+    automatic=archive('auto');
+    if(automatic.some(x=>x.date===latest)||storageWarning)return;
+    const frozen=S.freeze(S.rank(metrics,read('rules')),latest,view.state,source,clock.stamp);
+    const next=[frozen,...automatic];
+    if(!storageWarning&&write('auto',next))automatic=next;
+  }
+  window.swingPanel={stock,capture,label:x=>active&&board?.details.get(x.symbol)?.name};
+  capture();
   function refresh(){
+    capture();
     if(!active||document.hidden)return;
     book=archive();
     if(blocked()!==paused)filter();else status();

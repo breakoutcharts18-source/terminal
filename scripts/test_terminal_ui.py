@@ -87,9 +87,30 @@ smoke = r"""
        b.click();check($('setup').value===b.dataset.kind,'Preset mismatch');
      }
      click('clearPreset');
+     const originalFetch=window.fetch.bind(window);
+     window.fetch=async (url,opts)=>{
+       const uri=String(url);
+       if(uri.endsWith('research-health.json'))return Response.json({});
+       if(uri.includes('ekdost-nse-data/')){
+         if(uri.endsWith('/status.json'))return Response.json({updated:'2025-12-01 10:00 IST',parts:{industry:'ok',events:'ok',pledge:'ok',announcements:'ok'}});
+         if(uri.endsWith('/events.csv'))return new Response('date,symbol,kind,text\n2027-12-31,TEST,ex,Dividend');
+         const k=uri.endsWith('/ann.csv')?'announcements':uri.endsWith('/pledge.csv')?'pledge':'industry';
+         const csv=[researchFeeds().specs[k][1]];
+         for(let i=0;i<2100;i++){
+           const ticker=i?'EXAMPLE'+i:'TEST';
+           csv.push(k==='announcements'?'2025-11-24,'+ticker+',Earnings call,'+'x'.repeat(250)+',https://nsearchives.nseindia.com/example.pdf':k==='pledge'?ticker+',2025-09-30,45,0,0':ticker+',Test industry');
+         }
+         return new Response(csv.join('\n'));
+       }
+       return originalFetch(url,opts);
+     };
      actual={TEST:demo[selected].map(row=>[...row])};
      actual.TEST.at(-1)[0]='2020-01-01';
      setMode('actual');
+     await until(()=>window.autoResearch.sector('TEST')==='Test industry','Auto sector missing');
+     const targetPanel=document.createElement('div');
+     await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Earnings call')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
+     window.fetch=originalFetch;
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
      click('swingTab');
      check(!filtered.length&&$('scSave').disabled&&includes('scStatus','Sync'),'Stale Swing results');
@@ -108,6 +129,18 @@ smoke = r"""
    const failed=metrics.find(x=>x.failed);
    check(failed&&!failed.ready&&stage(failed)==='Failed break'&&includes('list','Failed break'),'Contradictory risk label');
    const initialSymbol=selected;
+   click('insights');
+   await until(()=>includes('tapeContent','Industry momentum'),'No group study');
+   click('tp-breaks');check(includes('tapeContent','Failure date'),'Breakout tracking');
+   click('tp-setups');check(includes('tapeContent','Volume breakout'),'Setup history missing');
+   click('tp-execution');await until(()=>includes('tapeContent','Next open'),'Execution study missing');
+   click('tp-feed');check(includes('tapeContent','Industry labels'),'Data health missing');
+   click('tapeClose');click('timeTravel');
+   const startDate=$('tpDate').value,finalDate=data[selected].at(-1)[0];
+   check(startDate<finalDate&&includes('tpNote','Future hidden')&&!includes('tpChart',finalDate),'Replay leak');
+   click('tpNext');check($('tpDate').value>startDate,'Replay step');
+   click('tpBack');check($('tpDate').value===startDate,'Replay rewind');
+   click('tapeClose');
    click('swingTab');
    check(!$('swingPanel').hidden&&!$('swScans').getClientRects().length,'Swing panel layout');
    check(filtered.length===1&&selected==='DEMO-BETA'&&!$('swingWhy').hidden,'Unexpected shortlist');
@@ -134,6 +167,7 @@ smoke = r"""
    click('backtest');fill('labSetup','three');fill('labRange','list');click('labRun');
    await until(()=>includes('labMsg','symbols tested'),'Backtest failed');
    check($('labResults').querySelector('.eqLine'),'Missing trade curve');
+   check(includes('executionStudy','Breadth on signal'),'Missing execution breakdown');
    click('closeLab');
    check(document.documentElement.scrollWidth<=innerWidth+2,'Chart overflow');
    document.querySelector('#summary button').click();

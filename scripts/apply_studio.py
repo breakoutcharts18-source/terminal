@@ -93,4 +93,5 @@ self.postMessage({...next,out,snapshots:[],revision});
     swap('window.studio?.stock()', 'window.studio?.stock();window.swingPanel?.stock()')
     swap('window.swingUI={market,stock,readFills:', 'window.swingUI={market,stock,get session(){return {view,latest,source,stale}},readFills:')
     swap('</body></html>', '<script>'+read('screen_ui.js')+'</script></body></html>')
-    return html
+    from apply_insights import install
+    return install(html,remote)

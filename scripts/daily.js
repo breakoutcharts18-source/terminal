@@ -105,7 +105,8 @@ function dailyKit(){
 if(typeof module!=='undefined')module.exports=dailyKit();
 
 async function fetchDaily(out,base,issues,settings){
-  const kit=dailyKit(),{target,legacy,calendar,proof}=settings;
+  const kit=dailyKit(),{legacy,calendar,proof}=settings;
+  let target=settings.target;
   const pending=calendar.filter(d=>d>base&&d<=target);
   if(base>target||base<settings.floor||base!==target&&pending.at(-1)!==target)throw Error('Invalid history range. Use Rebuild history if the gap exceeds one year.');
   const snapshots=[],start=Date.now();
@@ -177,7 +178,18 @@ async function fetchDaily(out,base,issues,settings){
     throw Error('No validated session for '+date+' · '+errors.join(' / '));
   }
   // Check the newest session first. Never spend minutes filling gaps to a stale target.
-  const latest=pending.length?await read(target):null;
+  let latest=null;
+  if(pending.length){
+    try{latest=await read(target)}
+    catch(error){
+      // A just-closed session can be unpublished. Only the preceding scheduled
+      // session may serve as a fallback. Never advance past a missing date.
+      if(!settings.allowPrevious||pending.length<2)throw error;
+      pending.pop();target=pending.at(-1);
+      self.postMessage({status:'Latest file unavailable · checking '+target});
+      latest=await read(target);
+    }
+  }
   const lastSource=provider,checked=certified;
   if(legacy&&pending.length){
     self.postMessage({status:'Verifying saved '+base+'…'});
@@ -254,7 +266,7 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
     const res=await fetch('./nse-health.json',{cache:'no-cache',signal:AbortSignal.timeout(3500)});
     if(res.ok){const report=await res.json();proof=report.eq_digests||{};sample=report.sample_check}
   }catch{}
-  const options={page:location.href,target,floor,calendar:jobs,legacy:reuse&&!metadata.bridgeVersion,proof,sample};
+  const options={page:location.href,target,floor,calendar:jobs,legacy:reuse&&!metadata.bridgeVersion,proof,sample,allowPrevious:true};
   const url=URL.createObjectURL(new Blob([dailyKit.toString(),'\n',fetchDaily.toString(),'\n(',workerMain.toString(),')()'],{type:'text/javascript'}));
   let worker,timer;
   try{
@@ -270,18 +282,20 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
       worker.onerror=e=>reject(Error(e.message||'Worker unavailable'));
       worker.postMessage({incremental,years,options});
     });
-    if(result.latest!==target||Swing.fresh(result.latest))throw Error('The expected session changed. Retry Sync.');
+    const loaded=result.latest,pendingClose=loaded!==target;
+    if(Swing.fresh(target)||pendingClose&&(loaded!==jobs.at(-2)||loaded<=base))
+      throw Error('The expected session changed. Retry Sync.');
     const active=Object.values(actual).filter(a=>a.at(-1)?.[0]===base).length;
     if(result.active<1000||reuse&&result.active<active*.8)throw Error('Coverage dropped. Saved history kept.');
     const blocks=result.snapshots,days=reuse?[...(metadata.days||[]),...blocks.map(b=>b.date)]:[];
     const config={
       source:'TejHQ',latestProvider:result.latestProvider,adjusted:false,bridgeVersion:2,bridgeIssues:result.bridgeIssues,
-      baseDate:reuse?(metadata.baseDate||base):target,days,latest:target,historyYears:2,revision:result.revision,
+      baseDate:reuse?(metadata.baseDate||base):loaded,days,latest:loaded,historyYears:2,revision:result.revision,
       updated:new Date().toISOString(),checked:result.checked,rawVolume:true
     };
     status('Saving '+(reuse?blocks.length+' sessions':'history')+'…','busy');
     if(reuse){
-      if(!blocks.length||blocks.at(-1).date!==target)throw Error('No matching daily close');
+      if(!blocks.length||blocks.at(-1).date!==loaded)throw Error('No matching daily close');
       const changed=Object.create(null);
       for(const b of blocks)for(const [sym,row] of Object.entries(b.changes)){
         const a=changed[sym]??=(actual[sym]||[]).slice();
@@ -293,10 +307,10 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
       await writeDB(result.out,config,true);actual=result.out;
     }
     metadata=config;
-    if(mode==='actual'){data=actual;scan()}else if(manual)setMode('actual');
-    status(target+' · '+result.active.toLocaleString('en-IN')+' stocks','ok');
+    if(mode==='actual'){data=actual;scan()}else if(manual||!base)setMode('actual');
+    status(loaded+' · '+result.active.toLocaleString('en-IN')+' stocks'+(pendingClose?' · latest pending':''),pendingClose?'error':'ok');
     const n=Object.keys(config.bridgeIssues).length,verified=result.checked==='sample'?' · 3 closes matched NSE':result.checked?' · NSE file verified':' · independent check unavailable';
-    if(mode==='actual')notice(target+' · '+result.latestProvider+verified+' · '+(reuse?blocks.length+' sessions added':'History loaded')+' · '+n+' histories flagged. Verify corporate actions.');
+    if(mode==='actual')notice(pendingClose?'Historical only · '+loaded+' loaded. Waiting for '+target+' · Automatic retry enabled.':loaded+' · '+result.latestProvider+verified+' · '+(reuse?blocks.length+' sessions added':'History loaded')+' · '+n+' histories flagged. Verify corporate actions.');
     if('caches' in window)await caches.delete('breakouts-eq-checkpoints-v2').catch(()=>{});
   }finally{
     clearTimeout(timer);worker?.terminate();URL.revokeObjectURL(url);

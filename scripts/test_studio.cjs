@@ -24,7 +24,7 @@ assert.throws(()=>kit.restore([],{days:[target],baseDate:d},new Map()),/missing/
 const page=fs.readFileSync(process.argv[2],'utf8');
 const actor=page.slice(page.indexOf('function workerMain(){'),page.indexOf('async function sync(manual=false,rebuild=false)'));
 assert(actor.includes('fetchDaily')&&!actor.includes('catchUp('));
-async function run(out,base,hashes={},broken=false){
+async function run(out,base,hashes={},broken=false,pending=false){
   let result,historyRequests=0,network=0;
   const context={AbortSignal,TextEncoder,URL,crypto:globalThis.crypto,Date,setTimeout,console,
     self:{postMessage:v=>{if(!v.status)result=v}},
@@ -33,11 +33,12 @@ async function run(out,base,hashes={},broken=false){
       if(uri.includes('parquet')){historyRequests++;throw Error('Full refresh')}
       if(!uri.includes('githubusercontent'))return {ok:false,status:403};
       const day='2026-12-'+uri.match(/full_(\d\d)/)[1];
+      if(pending&&day===target)return {ok:false,status:404};
       return {ok:true,text:async()=>broken&&day==='2026-12-15'?'bad data':file(day)};
     }};
   vm.runInNewContext(fs.readFileSync('scripts/daily.js','utf8')+'\n'+actor+';workerMain()',context);
   await context.self.onmessage({data:{incremental:{out:structuredClone(out),base,issues:{}},options:{
-    legacy:base===d,page:'https://example.org/terminal/',proof:hashes,target,floor:'2025-12-16',calendar:kit.days(base,target,Swing.session)}}});
+    legacy:base===d,page:'https://example.org/terminal/',allowPrevious:pending,proof:hashes,target,floor:'2025-12-16',calendar:kit.days(base,target,Swing.session)}}});
   assert.equal(historyRequests,0);
   return {result,network};
 }
@@ -52,6 +53,9 @@ async function checks(){
   assert.equal((await run(reloaded,target)).network,0);
   assert.match((await run(saved,d,{},true)).result.error,/No validated session/);
   assert.match((await run(saved,d,{[target]:'bad'})).result.error,/fingerprint/);
+  const prior=(await run(saved,d,{},false,true)).result;
+  assert.equal(prior.latest,'2026-12-15');
+  assert.deepEqual(Array.from(prior.snapshots,b=>b.date),['2026-12-14','2026-12-15']);
   assert.equal(saved.SIM0.length,1);
   console.log('Incremental cache migration, daily fallback, integrity, restore and no-op sync passed.');
 }
