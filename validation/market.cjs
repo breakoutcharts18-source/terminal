@@ -20,9 +20,21 @@ const {execFileSync}=require('node:child_process');
 for(let time=Date.parse('2026-01-01');time<=Date.parse('2026-12-17');time+=86400000){
   const d=new Date(time).toISOString().slice(0,10);
   if(!session(d)||available.some(f=>f.d===d))continue;
-  const name=kit.file(d),url='https://nsearchives.nseindia.com/products/content/'+name;
-  const raw=execFileSync('curl',['--fail','--silent','--show-error','--proto','=https','--max-time','18','--retry','2',
-    '--max-filesize','3000000','--header','Accept: text/csv',url],{encoding:'utf8',maxBuffer:3000000});
+  const name=kit.file(d);
+  let raw;
+  for(const host of ['nsearchives.nseindia.com','archives.nseindia.com','nsearchives.nseindia.in']){
+    try{
+      const url='https://'+host+'/products/content/'+name;
+      const text=execFileSync('curl',['--http1.1','--fail','--silent','--show-error','--proto','=https',
+        '--max-time','15','--max-filesize','3000000','--header','Accept: text/csv',url],
+        {encoding:'utf8',maxBuffer:3000000});
+      kit.parse(kit.csv(text,d).rows,d);
+      raw=text;
+      console.log('Validated source',host);
+      break;
+    }catch(e){console.log('Archive unavailable',host,e.status||'invalid response')}
+  }
+  assert(raw,'No dated NSE input for '+d);
   const {rows:parsed,canonical}=kit.csv(raw,d);
   const fingerprint=require('node:crypto').createHash('sha256').update(canonical).digest('hex');
   console.log('NSE addition',d,kit.parse(parsed,d).size,fingerprint);
