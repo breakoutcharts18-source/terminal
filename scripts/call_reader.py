@@ -58,6 +58,8 @@ def objective(sentence,filed):
     margin='margin' in metric[1]
     if margin and (m[4]!='%' or re.search(r'grow|expand|improv|increase|decline',s)):return
     if m[4]=='%' and not margin and not re.search(r'grow(?:ing|th)?|yoy|year.on.year',s):return
+    if q and not margin and m[4]=='%' and not re.search(r'\byoy\b|year.on.year|year.over.year',s):return
+    if not m[3] and not m[1]:return
     if m[4]!='%' and re.search(r'grow by|increase|incremental|additional|add ',s):return
     lo=float(m[2].replace(',',''));hi=float(m[3].replace(',','')) if m[3] else None
     if not 0<lo<1e7 or (hi is not None and not lo<=hi<1e7):return
@@ -115,11 +117,14 @@ def interpret(text,filed):
         for pg,line in parts:
             offsets.append((pos,pg));pos+=len(line)+1
         body=' '.join(t for _,t in parts)
+        body=re.sub(r'\b(?:Rs|INR|Mr|Mrs|Ms|Dr|Cr)\.(?=\s+[\dA-Z])',lambda m:m[0][:-1]+' ',body)
         idx=0
         for m in re.finditer(r'[^.!?\n](?:(?:\d\.\d)|(?:\.(?!\s))|[^.!?])*(?:[.!?]|$)',body):
             while idx+1<len(offsets) and offsets[idx+1][0]<=m.start()+1:idx+=1
             line=clean(m[0]);s=line.lower()
             if len(line)<38 or len(line)>420 or '?' in line or re.search(r'\b(?:thank you|i would like to ask|my question|next question|please go ahead|forward.looking statement|safe harbor|can you|could you|you mentioned|page \d+ of)\b',s):continue
+            if not line.endswith(('.','!')) or re.search(r'\b(?:how (?:much|confident|do|are|can)|what (?:is|are|about|would)|do you|would you|is there|are you|your (?:guidance|outlook|expectation|margin|revenue)|will you|could we|would like to understand|your views|sales team|sales force)\b',s):continue
+            if re.match(r'^(?:historically|looking at (?:revenue|sales|the) (?:composition|performance|mix))',s):continue
             fwd=bool(re.search(FORWARD,s))
             goal=objective(line,filed) if fwd else None
             if goal and str(goal) not in seen:
@@ -131,6 +136,7 @@ def interpret(text,filed):
             if category=='guidance' and not re.search(r'growth|guidance|demand|order book|pipeline|volume|target',s):continue
             if category=='capacity' and not (fwd or re.search(r'\d|commerciali|commission|expan|construction',s)):continue
             rank=10*bool(goal)+4*fwd+3*bool(re.search(r'\d|double.digit',s))+2*bool(re.search(r'\b(?:fy|quarter|year|month)',s))+int(len(line)<235)
+            rank+=4*bool(re.search(r'\b(?:we (?:expect|aim|target|anticipate|plan)|our (?:guidance|target|aim)|guidance for|double.digit)\b',s))
             if category in best and rank<=best[category][0]:continue
             best[category]=(rank,{'topic':category,'speaker':who,'page':offsets[idx][1],'text':line})
     return {'evidence':[v[1] for v in best.values()],'goals':goals[:5]}

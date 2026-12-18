@@ -17,7 +17,7 @@ def install(html,remote):
         swap("const previous=Math.max(lastAttempt,Date.parse(metadata.updated||'')||0);","const previous=lastAttempt;")
         swap("Use TejHQ historical data, daily NSE reports and the EkDost mirror for personal research?",
              "Enable automatic refresh for personal research? Uses TejHQ history, NSE reports and EkDost. Checks for new sessions while the site is open.")
-    swap('</head>','<style>'+read('insights.css')+'</style><script>'+read('insights.js')+'\n'+read('feeds.js')+'\n'+read('filing_data.js')+'</script></head>')
+    swap('</head>','<style>'+read('insights.css')+'</style><script>'+read('insights.js')+'\n'+read('feeds.js')+'\n'+read('filing_data.js')+'\n'+read('call_insights.js')+'</script></head>')
     swap("window.studio?.market();filter();","window.studio?.market();window.marketStudies?.market();window.autoResearch?.refresh();window.swingPanel?.capture();filter();")
     swap("download.hidden=false;download.onclick=()=>{","""results.insertAdjacentHTML('beforeend',window.marketStudies?.simulated(logs,data)||'');
         download.hidden=false;download.onclick=()=>{""")
@@ -40,8 +40,8 @@ def install(html,remote):
     section(" const calls=rows.filter(x=>x[1].includes('earnings_call'));"," function item(x){", '')
     section(" if(calls.length){panel.append(item(calls[0]));", " const news=e('section',undefined,'storyBlock');", '')
     swap("news.append(e('h3','Corporate developments'));","news.append(e('h3','Earlier developments · MCapital snapshot'));")
-    swap("const hasMcapital=renderMcapital(root,sym);","""const brief=e('div'),auto=e('div');root.append(brief,auto);
- businessReadout(brief,sym);window.autoResearch?.panel(auto,sym,'story');
+    swap("const hasMcapital=renderMcapital(root,sym);","""const brief=e('div'),auto=e('div'),calls=e('div');root.append(brief,calls,auto);
+ businessReadout(brief,sym);callReview.view(calls,sym);window.autoResearch?.panel(auto,sym,'story');
  root.append(researchBar(sym+' business',sym,true));""")
     section("  overview.append(e('p','Loading company profile…'", " if(r){const start=root.children.length;",
             """  profileReport(overview,sym);
@@ -51,7 +51,7 @@ def install(html,remote):
     swap(" else if(!hasMcapital)root.append(e('p','No matching NSE record in the MCapital snapshot (6 Oct–13 Dec 2026).','storyMeta'));",'')
     section(" const native=e('div'),widget=e('div');host.append(native,widget);",
             ' },220);', " companyReports(host,sym);")
-    swap('function refreshProvider(){',read('filing_desk.js')+'\n'+read('research_panels.js')+'\nfunction refreshProvider(){')
+    swap('function refreshProvider(){',read('filing_desk.js')+'\n'+read('research_panels.js')+'\n'+read('call_panels.js')+'\nfunction refreshProvider(){')
     swap('function qRender(parent,sym){\n const r=qRecords.get(sym);','function qRender(parent,sym,r=qRecords.get(sym)){\n ')
     swap("(r.mc?' · MCapital export':' · Source-linked snapshot')",
          "(r.automatic?' · NSE via Fundamentals Desk':r.mc?' · MCapital export':' · Source-linked snapshot')")

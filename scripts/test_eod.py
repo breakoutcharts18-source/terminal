@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run('node','scripts/test_swing.cjs')
     run('node','scripts/test_screen.cjs')
     run('node','scripts/test_insights.cjs')
+    run('python3','scripts/test_concalls.py')
     run('node','scripts/test_studio.cjs',str(personal))
     run('python3','scripts/test_terminal_ui.py',str(personal))
     html.write_bytes(pathlib.Path('index.html').read_bytes())

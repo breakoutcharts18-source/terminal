@@ -34,7 +34,8 @@ smoke = r"""
     el.dispatchEvent(new Event('change',{bubbles:true}));
  };
  const includes=(id,part)=>document.getElementById(id)?.textContent.includes(part);
- const send=body=>fetch('/test-result',{method:'POST',body});
+ const testFetch=window.fetch.bind(window);
+ const send=body=>testFetch('/test-result',{method:'POST',body});
  // Execute the actual module worker under Chrome, replacing only its transport.
  // One bad previous-close file must block the commit and be evicted on retry.
  function fixtureWorker(){
@@ -89,6 +90,17 @@ smoke = r"""
      click('clearPreset');
      const originalFetch=window.fetch.bind(window);
      const mockReports=uri=>{
+       if(uri.endsWith('concall-index.json')){
+         const file='11111111-1111-1111-1111-111111111111.pdf',date='2026-08-10';
+         const meta={date,period:'Q1 FY27',file,code:'532488',bucket:'His'};
+         const who={speaker:'Test executive',page:3};
+         const report={date,file,pdf:'https://www.bseindia.com/xml-data/corpfiling/AttachHis/'+file,
+           evidence:[{...who,topic:'capacity',text:'Simulated factory commissioning comment.'}],
+           goals:[{...who,metric:'growth',span:'quarter',basis:'Consolidated',end:'2026-09-30',low:18,high:22}]};
+         return Response.json({schema:1,rev:'a'.repeat(40),checked:'2026-12-17T08:00:00+05:30',companies:{
+           DIVISLAB:[{...meta,report},{...meta,period:'Q4 FY26',date:'2026-05-22',note:'summaries/Medicine/Example - Q4 FY26.md'}]}});
+       }
+       if(uri.includes('/prasoonvj-del/concalls/'))return new Response('# Example Q4 FY26\n*Filed on BSE 2026-05-22*\n### Risks & concerns flagged\n- Synthetic feed risk item about logistics');
        if(!uri.includes('NSE-fundamentals-desk/'))return null;
        const x='https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_TEST.html';
        if(uri.endsWith('/index.json'))return Response.json({holdings_qe:['2026-09-30']});
@@ -105,7 +117,7 @@ smoke = r"""
      };
      window.fetch=async (url,opts)=>{
        const uri=String(url);
-       if(uri.includes('NSE-fundamentals-desk/'))return mockReports(uri);
+       if(uri.includes('NSE-fundamentals-desk/')||uri.endsWith('concall-index.json')||uri.includes('/prasoonvj-del/concalls/'))return mockReports(uri);
        if(uri.endsWith('research-health.json'))return Response.json({});
        if(uri.includes('ekdost-nse-data/')){
          if(uri.endsWith('/status.json'))return Response.json({updated:'2025-12-01 10:00 IST',parts:{industry:'ok',events:'ok',pledge:'ok',announcements:'ok'}});
@@ -143,7 +155,7 @@ smoke = r"""
      let available=false,release;
      window.fetch=async (url,opts)=>{
        const uri=String(url);
-       if(uri.includes('NSE-fundamentals-desk/'))return mockReports(uri);
+       if(uri.includes('NSE-fundamentals-desk/')||uri.endsWith('concall-index.json')||uri.includes('/prasoonvj-del/concalls/'))return mockReports(uri);
        if(uri.endsWith('/annual/ROSSARI.json')&&available)
          return Response.json({s:'ROSSARI',years:[2024,2025],b:{standalone:{o:[],k:{revenue:[120,150],profit:[5,7]}}}});
        if(uri.endsWith('/annual/SLOW.json'))return new Promise(resolve=>{release=resolve});
@@ -200,7 +212,15 @@ smoke = r"""
      check(![...$('storyMount').querySelectorAll('.reportNotice')].some(n=>n.offsetHeight),'Failed primary profile visible');
      check($('storyMount').querySelectorAll('.callDoc').length===1&&$('storyMount').querySelectorAll('.callDoc a').length>=2,'Duplicate DIVISLAB transcripts');
      check(includes('storyMount','Revenue rose 20.0%')&&$('researchBody').scrollWidth<=$('researchBody').clientWidth+2,'Business filing brief missing or overflowing');
+     await until(()=>includes('storyMount','Simulated factory')&&includes('storyMount','Reported 20.00%'),'Direct excerpt or target failed');
+     const review=$('storyMount').querySelector('.callsReview');
+     check(review.querySelector('.callFact a').href.endsWith('#page=3')&&review.querySelector('.promiseRow').textContent.includes('Met'),'Broken call evidence');
+     const pickCall=review.querySelector('select');
+     pickCall.value='1';pickCall.dispatchEvent(new Event('change'));
+     await until(()=>review.textContent.includes('Synthetic feed risk item'),'Missing secondary review');
+     check(!review.textContent.includes('Simulated factory')&&review.textContent.includes('Third-party AI')&&$('researchBody').scrollWidth<=$('researchBody').clientWidth+2,'Mixed calls or overflow');
      select('NOFEED');
+     check(!includes('storyMount','Synthetic feed risk item'),'Old call leaked');
      check(!includes('storyMount','Fixture business profile')&&!includes('storyMount','Revenue rose'),'Previous issuer leaked');
      window.fetch=originalFetch;
      window.studio.view('scan');select('TEST');

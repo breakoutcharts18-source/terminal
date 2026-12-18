@@ -26,7 +26,7 @@ PAGES={
  'ROSSARI':('https://www.rossari.com/announcement-2/',
    {'Q2 FY27':'https://www.rossari.com/wp-content/uploads/2026/10/Q2-FY27-Earnings-Conference-call-Transcript-19th-October-2026.pdf'})
 }
-VER=1
+VER=2
 UA='BreakoutChartsResearch/1.0 (+https://breakoutcharts18-source.github.io/terminal/)'
 opener=urllib.request.build_opener(NoRedirect())
 rules={}
@@ -111,7 +111,9 @@ def evidence(sym,item,pdf):
     if (item['code'] not in intro and re.sub('[^a-z0-9]','',sym.lower()) not in intro) or 'transcript' not in intro:
         raise ValueError('Issuer or transcript mismatch')
     p=item['period']
-    if not re.search(p[:2].lower()+r'(?:and)?(?:h[12])?fy(?:20)?'+p[-2:],intro):
+    fy=int(p[-2:])
+    pattern=p[:2].lower()+r'(?:and)?(?:h[12]|9m|fy)?(?:fy)?(?:20)?(?:'+str(fy-1)+r')?'+p[-2:]
+    if not re.search(pattern,intro):
         raise ValueError('Call period mismatch')
     result=interpret(text,item['date'])
     if not result['evidence']:raise ValueError('No attributable evidence')
@@ -139,11 +141,13 @@ def build(dest):
         previous_data['retained']=True
         dest.write_text(json.dumps(previous_data,ensure_ascii=False,separators=(',',':')),encoding='utf8')
         return
-    old={x['file']:x for calls in previous_data.get('companies',{}).values() for x in calls}
+    old={(s,x['file']):x for s,calls in previous_data.get('companies',{}).items() for x in calls}
     queue=[]
     for sym,calls in companies.items():
         for i,item in enumerate(calls):
-            last=old.get(item['file'],{})
+            last=old.get((sym,item['file']),{})
+            if last.get('period')!=item['period']:last={}
+            if last.get('bucket')=='His':item['bucket']='His'
             prior=last.get('report',{})
             if prior.get('version')==VER and prior.get('file')==item['file'] and prior.get('date')==item['date']:
                 item['report']=prior
@@ -172,10 +176,13 @@ def build(dest):
             try:
                 report=evidence(sym,row,url)
                 row['report']=report
+                if url.startswith(BSE+'AttachHis/'):row['bucket']='His'
                 print('Attributed transcript',sym,row['period'],[a['topic'] for a in report['evidence']],len(report['goals']),'comparable targets')
                 complete+=1;break
             except Exception as exc:
                 code=getattr(exc,'code',0)
+                if code==404 and url.startswith(BSE+'AttachLive/'):
+                    sources.append(BSE+'AttachHis/'+row['file'])
                 if url.startswith(BSE) and code in (401,403,429):blocked=True
                 reason=type(exc).__name__+' '+str(code or (str(exc)[:44] if isinstance(exc,ValueError) else ''))
                 failures[reason]=failures.get(reason,0)+1

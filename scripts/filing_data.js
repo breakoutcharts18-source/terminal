@@ -51,7 +51,17 @@ function filingData(){
     // estimate market value. Small/rounded earnings can be inconclusive.
     const consistent=Number.isSafeInteger(r.sh)&&r.sh>0&&isNum(r.q.eps)&&Math.abs(r.q.eps)>.1&&
       Math.abs(r.q.eps*r.sh/1e7-r.q.pat)<Math.max(.6,Math.abs(r.q.pat)*.04);
-    return {automatic:true,basis:r.nat,filed,rows,eps,shares:consistent?r.sh:null,
+    const annual=[];
+    if(end(r.fy?.e)&&r.fy.e.endsWith('-03-31')&&r.fy.s===(+r.fy.e.slice(0,4)-1)+'-04-01'&&
+       r.fy.e<=r.qe&&isNum(r.fy.rev)&&isNum(r.fy.pat))
+      annual.push({end:r.fy.e,revenue:r.fy.rev,pat:r.fy.pat});
+    // Use four actual quarters only when no reported fiscal-year total exists.
+    for(const row of rows){
+      if(!row.end.endsWith('-03-31')||annual.some(x=>x.end===row.end))continue;
+      const year=[0,-3,-6,-9].map(n=>byDate.get(shift(row.end,n)));
+      if(year.every(x=>x&&!x.derived))annual.push({end:row.end,revenue:year.reduce((a,x)=>a+x.revenue,0),pat:year.reduce((a,x)=>a+x.pat,0)});
+    }
+    return {automatic:true,basis:r.nat,filed,rows,annual,eps,shares:consistent?r.sh:null,
       name:typeof r.n==='string'?r.n.slice(0,140):'',url};
   }
   function ownership(sym,r,qe,today){

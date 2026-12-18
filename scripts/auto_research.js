@@ -178,7 +178,7 @@
         return line(labels[k],info,(issues[k]?issues[k]+(a?' · Retained cache · ':''):'')+dates);
       }).join('')}
       ${line('Concalls and presentations','NSE filing links · 45-day source window','Business separates transcripts from notices. Up to 24 linked documents per company from the past year are retained on this device when seen. Coverage can have gaps.')}
-      ${line('Call notes','Dated MCapital snapshot','New filings are classified by title and description. The terminal does not read or summarise new PDFs.')}
+      ${line('Concall review',window.concallStatus?.()||'Coverage pending','Scheduled PDF checks · selected management excerpts where available. Market Desk AI notes are separate. Comparisons require an explicit target and comparable filings.')}
       ${line('Company filings',results+' quarterly · '+holders+' ownership · '+profiles+' profiles loaded','Public Fundamentals Desk feed. Checked on demand by symbol group and hourly while open. Figures are extracted automatically. Verify the linked filing.'+(errors?' '+errors+' file checks failed. Saved or archived data may appear.':''))}
       ${line('Quarterly analysis','Calculated from filings','Reported figures and exact matching periods only. Estimates use the loaded close. Company descriptions are third-party summaries.')}
       ${line('Annual statements and activities','Phddata · where covered','Fetched by symbol. The fiscal year is shown on each record.')}
