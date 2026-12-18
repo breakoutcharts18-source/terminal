@@ -4,6 +4,8 @@ import datetime as dt
 import io
 import json
 import math
+import zipfile
+from xml.etree import ElementTree
 from pathlib import Path
 import sys
 
@@ -18,7 +20,36 @@ bhav = root / 'bhav'
 def source(p):
     if p.is_symlink() or not p.is_file() or p.stat().st_size > 3000000:
         raise ValueError('invalid file ' + p.name)
-    return p.read_bytes()
+    data=p.read_bytes()
+    if p.name=='nse-sec-bhavdata-full-2022-08-08.csv':
+        return august_report(data)
+    return data
+
+
+def august_report(data):
+    # This pinned report is an Excel workbook encoded as Latin-1 text.
+    # Read only the two bounded XML parts and never extract or run content.
+    raw=data.decode('utf-8').encode('latin-1')
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        def xml(part):
+            if z.getinfo(part).file_size>4000000:
+                raise ValueError('oversized sheet')
+            return ElementTree.fromstring(z.read(part))
+        strings=[''.join(el.itertext()).strip() for el in xml('xl/sharedStrings.xml')]
+        out=io.StringIO()
+        writer=csv.writer(out,lineterminator='\n')
+        for row in xml('xl/worksheets/sheet1.xml').findall('.//{*}row'):
+            fields=['']*11
+            for cell in row:
+                i=ord(cell.attrib['r'][0])-65
+                if not 0<=i<len(fields):
+                    continue
+                value=cell.findtext('{*}v','')
+                fields[i]=strings[int(value)] if cell.get('t')=='s' else value
+            writer.writerow(fields)
+        result=out.getvalue().encode()
+        assert report(result)=='2022-08-08' and result.count(b',EQ,08-Aug-2022,')>1000
+        return result
 
 
 def day(value):
@@ -91,7 +122,7 @@ def run():
     days={}
     for d in all_days:
         raw=source(dates[d]) if d in dates else restore(d)
-        (bhav/dt.date.fromisoformat(d).strftime('sec_bhavdata_full_%d%m%Y.csv')).write_bytes(raw)
+        (bhav/dt.date.fromisoformat(d).strftime('sec_bhavdata_full_%d%m%Y.csv')).write_bytes(b'\n'.join(raw.splitlines())+b'\n')
         if d in index:
             prev,pair=index[d]
             if close and abs(prev-close)>.051:
