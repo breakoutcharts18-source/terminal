@@ -258,7 +258,22 @@ smoke = r"""
    check(includes('tapeContent','Profit factor')&&includes('tapeContent','Max drawdown'),'Missing net outcomes');
    tool('[data-radar="pull"]');noOverflow();
    check(includes('tapeContent','Earlier period'),'Missing split verification');
-   tool('[data-proof="today"]');click('tp-rotation');
+   tool('[data-proof="today"]');
+   const preEntryFetch=window.fetch;
+   const metricsFixture={n:2,days:1,wins:1,sum:2,up:5,down:-4,excess:1,gains:4,losses:2,matched:2,invalid:1,skipped:0,pending:0,check:0};
+   const example={schema:1,fee:.4,ledger:[],end:'2026-12-17',from:'2026-06-18',through:'2026-12-17',ranked:1000,bench:126,
+     history:{'vcp|10|open|All':metricsFixture},forward:{}};
+   window.fetch=(url,options)=>String(url).endsWith('forward.json')?Promise.resolve(Response.json(example)):preEntryFetch(url,options);
+   click('tp-entries');
+   await until(()=>includes('tapeContent','Mean net return per fill'),'Entries did not render');
+   check(includes('tapeContent','+1.00%')&&includes('tapeContent','+0.50 pp'),'Net or relative return');
+   check(document.querySelectorAll('.enRow').length===4,'Missing entry methods');
+   noOverflow();tool('[data-hold="40"]');fill('entrySetup','pull');fill('entryBreadth','Weak breadth');
+   check(includes('tapeContent','No matching signals'),'Empty sample mislabeled');
+   tool('[data-scope-entry="forward"]');noOverflow();
+   check(includes('tapeContent','No forward sessions yet')&&!includes('tapeContent','+1.00%'),'Historical leak');
+   window.fetch=preEntryFetch;
+   click('tp-rotation');
    await until(()=>includes('tapeContent','Industry momentum'),'No group study');
    click('tp-breaks');check(includes('tapeContent','Failure date'),'Breakout tracking');
    click('tp-setups');check(includes('tapeContent','Volume breakout'),'Setup history missing');

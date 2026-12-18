@@ -1,5 +1,6 @@
 """Apply the optional terminal theme to the published HTML without rewriting source data."""
 import re
+import json
 import sys
 from pathlib import Path
 
@@ -50,5 +51,11 @@ out=head+sep+body
 assert out.count('id="themeToggle"') == 1 and 0 < len(out)-len(s) < 15000
 # Common final pass for both personal browser and precomputed EOD modes.
 from apply_swing import install
+# Make the exchange calendar available before any local scan or sync.
+report=p.parent/'data'/'forward.json'
+if report.exists():
+    calendar=json.loads(report.read_text(encoding='utf8'))['calendar']
+    payload=json.dumps(calendar,separators=(',',':')).replace('<','\\u003c')
+    out=out.replace('</head>','<script>window.exchangeSessions='+payload+'</script></head>',1)
 p.write_text(install(out),encoding="utf-8")
 print("Dark mode patch applied")

@@ -2,8 +2,8 @@ name: NSE health and Pages
 on:
   workflow_dispatch:
   schedule:
-    - cron: '30 13 * * 1-5' # 19:00 IST; provider must deliver final EOD
-    - cron: '45 2 * * 1-5' # 08:15 IST; check overnight filings and late closes
+    - cron: '30 13 * * *' # 19:00 IST; provider must deliver final EOD
+    - cron: '45 2 * * *' # 08:15 IST; check overnight filings and late closes
   pull_request:
     branches: [main]
     paths:
@@ -69,6 +69,47 @@ jobs:
           if [ -d data ]; then cp -a data/. _site/data/; fi
           if [ -f nse-test.html ]; then cp nse-test.html _site/nse-test.html; fi
           python3 scripts/nse_health.py _site/nse-health.json
+      # A separate aggregate experiment never publishes the market checkout.
+      - name: Restore trial record
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .trial/forward.json
+          key: trial-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            trial-v1-
+      - name: Fetch public cash-market reports for the entry comparison
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          repository: SandeepMandhan/ekdost-nse-data
+          ref: main
+          path: public-market
+          persist-credentials: false
+          sparse-checkout: |
+            bhav
+            meta
+      - name: Evaluate dated entries and preserve the last verified study
+        id: trial
+        shell: bash
+        run: |
+          set -euo pipefail
+          if timeout 300s node validation/build.cjs public-market _site/data/forward.json .trial/forward.json _site/nse-health.json; then
+            echo "validated=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Study update unavailable. Keeping the last verified record."
+            if [ ! -s _site/data/forward.json ] && [ -s .trial/forward.json ]; then
+              node -e "const fs=require('fs'),v=require('./validation/build.cjs').validate(require('./.trial/forward.json'));fs.writeFileSync('_site/data/forward.json',JSON.stringify({...v,retained:true}))"
+            fi
+            test -s _site/data/forward.json
+          fi
+      - name: Save verified commitments and aggregate results
+        if: steps.trial.outputs.validated == 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: .trial/forward.json
+          key: trial-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Build approved server EOD snapshot
         if: vars.EOD_PUBLICATION_APPROVED == 'true'
         env:

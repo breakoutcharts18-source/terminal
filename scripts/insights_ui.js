@@ -6,7 +6,7 @@
   $('backtest').insertAdjacentHTML('beforebegin','<button id="insights">Insights</button>');
   $('mobileLab').insertAdjacentHTML('beforebegin','<button id="mobileInsights">Insights</button>');
   $('xDraw').insertAdjacentHTML('beforebegin','<button id="timeTravel" title="Replay daily candles without future prices">Replay</button>');
-  const titles={daily:'Daily radar',rotation:'Rotation',breaks:'Breakouts',setups:'Setups',execution:'Execution',feed:'Data health'};
+  const titles={daily:'Daily radar',entries:'Entries',rotation:'Rotation',breaks:'Breakouts',setups:'Setups',execution:'Execution',feed:'Data health'};
   const head=(label)=>`<div class="sw-head"><h2 id="tapeTitle">${esc(label)}</h2><button id="tapeClose">Close ×</button></div>`;
   const table=(cols,body)=>`<div class="sw-scroll"><table><thead><tr>${cols.map(t=>`<th>${t}</th>`).join('')}</tr></thead>
     <tbody>${body.map(row=>'<tr>'+row.map(v=>`<td>${v}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`;
@@ -158,6 +158,7 @@
       b.setAttribute('aria-pressed',String(b.dataset.work===tab));
     }
     $('tapeMode').textContent=(mode==='demo'?'Synthetic demo':current()?'End of day':'Historical only · sync needed')+' · '+(session||'No prices')+' · '+(model?.regimes.at(-1)?.state||status);
+    if(tab==='entries'){entryView(host);return}
     if(tab==='execution'){execution();return}
     if(tab==='feed'){window.autoResearch?.health(host);return}
     if(!model){host.textContent=status;return}
@@ -178,7 +179,7 @@
     clearTimeout(scheduled);
     scheduled=setTimeout(()=>{
       const universe=D.prepare(metrics,data,mode==='demo'),demo=mode==='demo';
-      const missing=demo?'':D.calendarGap(universe,session,Swing.session);
+      const missing=demo?'':D.calendarGap(universe,session,Swing.session,Swing.covered);
       if(missing)for(const item of universe){
         item.bars=item.bars.filter(b=>b[0]>missing);
         if(item.bars.length<253)item.rs=null;
@@ -283,6 +284,7 @@
   function route(){
     if(location.hash==='#insights')open();
     if(location.hash==='#radar')open('daily');
+    if(location.hash==='#entries')open('entries');
   }
   window.addEventListener('hashchange',route);window.addEventListener('load',route,{once:true});
 })();

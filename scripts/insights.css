@@ -112,3 +112,25 @@
   #tape .tapeNav button{padding:8px}
   #tape .dailyHead .sw-row{flex-wrap:wrap}
 }
+#tape .enFields{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:12px;margin:8px 0 12px}
+#tape .enFields>*{min-width:0}
+#tape .enFields select{min-height:36px;max-width:100%}
+#tape .enFields .sw-row{margin:4px 0 0;gap:4px}
+#tape .enFields button{min-height:36px;min-width:43px}
+#tape .enChart{margin:4px 0 13px;font-variant-numeric:tabular-nums}
+#tape .enRow{display:grid;grid-template-columns:minmax(105px,1fr) minmax(80px,1.65fr) 80px;align-items:center;gap:5px 14px;padding:13px 2px;border-top:1px solid var(--edge);font-size:13px}
+#tape .enRow strong{text-align:right;font-size:15px}
+#tape .enRow small,#tape .enFields small{color:var(--faint);font-size:11.5px}
+#tape .enRow small:nth-child(4){grid-column:1/3}
+#tape .enRow small:last-child{justify-self:end;white-space:nowrap}
+#tape .enStrip{background:var(--pad);height:8px;position:relative;border-radius:3px}
+#tape .enStrip:before{content:"";position:absolute;left:50%;top:-4px;height:16px;border-left:1px solid var(--faint)}
+#tape .enStrip i{position:absolute;height:100%;top:0;background:var(--key);border-radius:2px}
+@media(max-width:660px){
+  #tape .enFields{grid-template-columns:1fr 1fr;gap:7px}
+  #tape .enFields>div{grid-column:1/-1}
+  #tape .enFields button{flex:1;min-height:40px}
+  #tape .enFields select{font-size:12px;padding:5px}
+  #tape .enRow{grid-template-columns:minmax(75px,1.2fr) minmax(50px,1fr) 63px;gap:5px 7px;font-size:12px}
+  #tape .enRow small:nth-child(4),#tape .enRow small:last-child{grid-column:1/-1;justify-self:start}
+}

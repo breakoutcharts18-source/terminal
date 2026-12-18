@@ -72,5 +72,5 @@ def install(html,remote):
    lastProviderCheck=Date.now();annualCache.clear();activityCache.clear();lastKey='';refreshProvider();
  }
  setInterval(refreshResearch,300000);document.addEventListener('visibilitychange',refreshResearch);""")
-    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js'))+'</script></body></html>')
+    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+read('forward_view.js'))+'</script></body></html>')
     return html
