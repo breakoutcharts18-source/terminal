@@ -30,9 +30,7 @@
       return;
     }
     if(t.id==='industryTable'){app.close();$('sectorBtn').click();return}
-    if(t.dataset.inspect&&Object.hasOwn(data,t.dataset.inspect)){
-      const sym=t.dataset.inspect;app.close();$('allTab').click();$('clearPreset').click();select(sym);window.studio.view('scan');
-    }
+    if(t.dataset.inspect){inspectStock(t);return}
     if(t.dataset.work){
       tab=t.dataset.work;if(tab==='daily')resultsMode=false;
       if(t.dataset.result)split=t.dataset.result;
@@ -176,8 +174,9 @@
     if(tab==='overview'&&(!session||!current())){host.innerHTML=overview();return}
     if(!model){host.textContent=status;return}
     const warning=model.missing?`<p class="sw-call" role="status">Missing exchange session · ${esc(model.missing)}. These studies use only later bars. Long-term ranks need 253 observations.</p>`:'';
-    if(tab==='overview'){host.innerHTML=warning+overview();calendar();return}
-    host.innerHTML=warning+(tab==='daily'?dailyView():tab==='rotation'?rotation():tab==='breaks'?breaks():setups());
+    if(tab==='overview'){host.innerHTML=warning+overview();calendar()}
+    else host.innerHTML=warning+(tab==='daily'?dailyView():tab==='rotation'?rotation():tab==='breaks'?breaks():setups());
+    highlightReview();
   }
   function open(which='overview'){
     stop();tab=which;app.classList.remove('travel');
@@ -289,11 +288,11 @@
     }
     return svg+'</svg>';
   }
-  $('insights').onclick=()=>open('overview');
+  $('insights').onclick=returnToList;
   $('swingPanel').insertAdjacentHTML('afterbegin','<button class="sw-link" id="dailyOpen">Daily radar &amp; results ↗</button>');
   $('dailyOpen').onclick=()=>open('daily');
   $('timeTravel').onclick=replay;
-  window.marketStudies={market,open,render,simulated,calendar};
+  window.marketStudies={market,open,render,simulated,calendar,applyList,markPosition,leaveList,get browsing(){return !!review}};
   market();
   function route(){
     if(['#insights','#markets'].includes(location.hash))open();

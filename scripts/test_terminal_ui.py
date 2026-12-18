@@ -311,8 +311,56 @@ smoke = r"""
    check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Market overview overflow');
    tool('.briefStock');
    check(!$('tape').open&&selected==='DEMO-BETA','Stock did not open in chart');
-   select(initialSymbol);click('insights');click('tp-daily');
+   check(filtered.length===1&&$('next').disabled&&$('prev').disabled&&includes('marketReturn','Your shortlist'),'Overview groups leaked into shortlist');
+   click('next');check(selected==='DEMO-BETA','Single stock escaped into the universe');
+   click('marketReturn');check(document.querySelector('.briefStock[aria-current=true]'),'Shortlist position lost');
+   const leaders=[...document.querySelectorAll('[data-market-list="Industry leaders"] [data-inspect]')];
+   check(leaders.length>=2,'Missing demo leaders');
+   leaders[0].click();click('next');
+   check(selected===leaders[1].dataset.inspect&&filtered.length===leaders.length,'Industry leader order changed');
+   click('marketExit');check($('marketTrail').hidden&&filtered.length>2,'Could not exit overview');
+   select(initialSymbol);
+   // Isolate chart navigation from signal scoring. Feed eight out-of-order
+   // demo rows through the real VCP renderer, with a conflicting search.
+   const rankOrder=['MU','GAMMA','BETA','IOTA','ETA','DELTA','ZETA','ALPHA'].map(s=>'DEMO-'+s);
+   const study=studyTape;
+   studyTape=(...args)=>{
+     const result=study(...args);
+     result.radar.panel.vcp.rows=rankOrder.map(s=>({s,c:100,pivot:104,rs:92,gap:-4,dry:50}));
+     return result;
+   };
+   fill('search',initialSymbol);
+   window.marketStudies.market();
+   click('insights');click('tp-daily');
    await until(()=>includes('tapeContent','Selection rules'),'No daily study');
+   studyTape=study;
+   tool('[data-radar="vcp"]');
+   const rows=[...document.querySelectorAll('.dailyPick')];
+   check(rows.length===8,'Missing VCP fixture');
+   rows[2].scrollIntoView({block:'center'});
+   const marketScroll=$('tape').querySelector('.sw-main').scrollTop;
+   rows[2].click();
+   const position=i=>check(selected===rankOrder[i]&&includes('marketPosition',(i+1)+' / 8')&&
+     $('list').querySelector('.selected')?.dataset.symbol===selected,'Wrong VCP position '+i+' on '+innerWidth);
+   position(2);
+   check(includes('marketReturn','VCP')&&filtered.map(x=>x.symbol).join()===rankOrder.join(),'Wrong VCP order');
+   check($('marketTrail').scrollWidth<=$('marketTrail').clientWidth+2&&$('next').getBoundingClientRect().width>0,'Hidden chart navigation');
+   const arrow=key=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+   arrow('ArrowRight');position(3);
+   $('prev').focus();click('prev');position(2);arrow('ArrowLeft');position(1);
+   click('star');click('star');click('next');position(2);
+   click('insights');
+   check($('tape').open&&document.querySelector('.dailyPick[aria-current=true]')?.dataset.inspect===selected&&
+     Math.abs($('tape').querySelector('.sw-main').scrollTop-marketScroll)<3,'Markets did not resume the VCP row');
+   arrow('ArrowRight');position(2);
+   document.querySelectorAll('.dailyPick')[7].click();
+   click('next');position(0);click('prev');position(7);
+   click('marketReturn');check(includes('tapeContent','VCP · 8'),'Wrong Markets return target');click('tapeClose');
+   click('marketExit');
+   check($('marketTrail').hidden&&$('search').value===initialSymbol&&filtered.length===1&&selected===initialSymbol,'Screener search not restored');
+   fill('search','');click('insights');click('tp-daily');tool('.dailyPick');click('watchTab');
+   check($('marketTrail').hidden&&watchOnly&&!filtered.length,'Watchlist retained the Markets queue');
+   click('allTab');select(initialSymbol);click('insights');click('tp-daily');
    const noOverflow=()=>check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Radar overflow '+innerWidth);
    check(document.querySelectorAll('.dailyChoices button').length===9,'Missing daily choices');
    for(const k of ['early','quiet','pull','volume','sectors','recent','earnings','vcp','ready']){

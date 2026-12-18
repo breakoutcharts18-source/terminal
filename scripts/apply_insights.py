@@ -15,6 +15,13 @@ def install(html,remote):
              "Enable automatic refresh for personal research? Uses TejHQ history, NSE reports and EkDost. Checks for new sessions while the site is open.")
     swap('</head>','<style>'+read('insights.css')+'</style><script>'+read('daily_radar.js')+'\n'+read('insights.js')+'\n'+read('feeds.js')+'\n'+read('filing_data.js')+'\n'+read('call_insights.js')+'</script></head>')
     swap("window.studio?.market();filter();","window.studio?.market();window.marketStudies?.market();window.autoResearch?.refresh();window.swingPanel?.capture();filter();")
+    # Closing Markets returns focus to a button. Keep the chart shortcuts
+    # working there, without consuming text edits, browser shortcuts or replay.
+    swap("""if(/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;if(e.key==='ArrowRight')nav(1);if(e.key==='ArrowLeft')nav(-1)""",
+         """if(!['ArrowLeft','ArrowRight'].includes(e.key)||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||
+      e.target.isContentEditable||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||document.querySelector('dialog[open]')||
+      e.target.tagName==='BUTTON'&&!(window.marketStudies?.browsing&&e.target.closest('.center,#deskNav,.mobiletabs')))return;
+    e.preventDefault();if(!$('next').disabled)nav(e.key==='ArrowRight'?1:-1)""")
     swap("download.hidden=false;download.onclick=()=>{","""results.insertAdjacentHTML('beforeend',window.marketStudies?.simulated(logs,data)||'');
         download.hidden=false;download.onclick=()=>{""")
     # A provider frame cannot reliably tell us whether it displayed a stock.

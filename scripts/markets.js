@@ -1,3 +1,105 @@
+// Use the order that was on screen when the chart opened. A screener preset
+// would rerank these symbols and may not implement the same setup rules.
+let review=null;
+const controls=$('search').closest('.radarControls');
+document.querySelector('.charthead').insertAdjacentHTML('beforebegin',
+  '<div id="marketTrail" hidden><button id="marketReturn"></button><span id="marketPosition" aria-live="polite"></span><button id="marketExit">Exit list ×</button></div>');
+function releaseList(){
+  if(!review)return;
+  limit=review.limit;
+  review=null;
+  controls.classList.remove('fromMarkets');
+  $('marketTrail').hidden=true;
+  for(const id of ['prev','next']){
+    $(id).disabled=false;
+    $(id).title=id==='prev'?'Previous stock':'Next stock';
+  }
+}
+function leaveList(){
+  if(!review)return;
+  const {previous,scroll}=review;
+  releaseList();
+  filter();
+  if(!filtered.some(x=>x.symbol===selected))select(filtered.find(x=>x.symbol===previous)?.symbol||filtered[0]?.symbol||'');
+  else window.swingPanel.stock();
+  $('list').scrollTop=scroll;
+}
+function applyList(){
+  if(!review)return false;
+  if(mode!==review.mode||session!==review.session){
+    releaseList();return false;
+  }
+  const bySymbol=new Map(metrics.map(x=>[x.symbol,x]));
+  const rows=review.symbols.map(s=>bySymbol.get(s)).filter(Boolean);
+  if(!rows.length||!bySymbol.has(review.current)){releaseList();return false}
+  filtered=rows;limit=rows.length;
+  renderList();
+  $('count').textContent=review.label+' · '+rows.length+(rows.length===1?' stock':' stocks');
+  return true;
+}
+function markPosition(){
+  if(!review)return;
+  const i=filtered.findIndex(x=>x.symbol===selected),n=filtered.length;
+  if(i<0){
+    // A separate tool (for example the journal) opened an unrelated chart.
+    releaseList();filter();return;
+  }
+  review.current=selected;
+  $('marketPosition').textContent=(i+1)+' / '+n;
+  for(const [id,step] of [['prev',-1],['next',1]]){
+    $(id).disabled=n===1;
+    $(id).title=n===1?'Only stock in this list':(step<0?'Previous':'Next')+' · '+filtered[(i+step+n)%n].symbol;
+  }
+  const list=$('list'),row=list.querySelector('.stock.selected');
+  if(row&&list.clientHeight&&list.scrollHeight>list.clientHeight){
+    const box=list.getBoundingClientRect(),item=row.getBoundingClientRect();
+    list.scrollTop+=Math.min(0,item.top-box.top)+Math.max(0,item.bottom-box.bottom);
+  }
+}
+function inspectStock(button){
+  const sym=button.dataset.inspect;
+  if(!metrics.some(x=>x.symbol===sym))return;
+  if(tab==='execution'){app.close();leaveList();select(sym);window.studio.view('scan');return}
+  const group=button.closest('[data-market-list]')||$('tapeContent');
+  const label=group.dataset.marketList||(tab==='daily'?radarLabels[screenKey][0]:
+    tab==='breaks'?'Breakouts · '+split:titles[tab]);
+  const symbols=[...new Set([...group.querySelectorAll('[data-inspect]')].map(b=>b.dataset.inspect))];
+  review={mode,session,tab,screenKey,split,symbols,label,current:sym,group:group.dataset.marketList,
+    top:app.querySelector('.sw-main').scrollTop,previous:review?.previous??selected,
+    limit:review?.limit??limit,scroll:review?.scroll??$('list').scrollTop};
+  app.close();
+  controls.classList.add('fromMarkets');
+  $('marketReturn').textContent='‹ '+label;
+  $('marketReturn').title='Back to Markets · '+label;
+  $('marketTrail').hidden=false;
+  filter();select(sym);window.studio.view('scan');
+  document.querySelector('.center').scrollTop=0;
+  $('marketReturn').focus({preventScroll:true});
+}
+function returnToList(){
+  if(!review){open('overview');return}
+  if(review.tab==='daily'){screenKey=review.screenKey;resultsMode=false}
+  if(review.tab==='breaks')split=review.split;
+  open(review.tab);
+  app.querySelector('.sw-main').scrollTop=review.top;
+  const row=app.querySelector('[data-inspect][aria-current="true"]');
+  if(row){
+    const details=row.closest('details');
+    if(details)details.open=true;
+    row.focus({preventScroll:true});row.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+}
+function highlightReview(){
+  if(!review||tab!==review.tab||tab==='daily'&&(resultsMode||screenKey!==review.screenKey)||
+    tab==='breaks'&&split!==review.split)return;
+  const row=[...app.querySelectorAll('[data-inspect]')].find(b=>b.dataset.inspect===review.current&&
+    b.closest('[data-market-list]')?.dataset.marketList===review.group);
+  if(row)row.setAttribute('aria-current','true');
+}
+$('marketReturn').onclick=returnToList;
+$('marketExit').onclick=leaveList;
+$('scanHome').addEventListener('click',leaveList);
+
 // Overview uses the same saved rules and ranking as Swing. Never use the
 // current shortlist as input to an earlier study or a frozen forward list.
 function calendar(){
@@ -55,19 +157,19 @@ function overview(){
       <div><small>Above 50-day average</small><strong>${pct(t.p50)}</strong><small>5 days · ${signed(view.delta50,' pp')}</small></div>
       <div><small>Monthly highs / lows</small><strong>${highs?highs.hi+' / '+highs.lo:'—'}</strong><button class="sw-link" data-result="Failed" data-work="breaks">${failures.size} failed breaks ↗</button></div>
     </div>
-    <div class="briefColumns"><div class="briefPanel">
+    <div class="briefColumns"><div class="briefPanel" data-market-list="Your shortlist">
       <div class="briefHeading"><h3>Your shortlist · ${picks.length}</h3><button id="briefRules" class="sw-link">Swing rules ↗</button></div>
       <p>${esc(board.description)}</p>
       ${picks.map(detail).join('')||'<p>No stocks matched these rules. The list stays empty until a setup qualifies.</p>'}
       <p>Up to 10 matches. RS is relative strength on a 1–99 scale. Confirmation and invalidation are chart checks. Review security type and corporate actions.</p>
       <button class="sw-link" data-work="daily">Explore all setup lists →</button>
     </div><div class="briefRail">
-      <div class="briefPanel"><div class="briefHeading"><h3>Industry leaders</h3><button class="sw-link" data-work="rotation">Rotation ↗</button></div>
+      <div class="briefPanel" data-market-list="Industry leaders"><div class="briefHeading"><h3>Industry leaders</h3><button class="sw-link" data-work="rotation">Rotation ↗</button></div>
       <p>Median 21-session move · rank change over 5 sessions</p>
       ${momentum.map(group).join('')||'<p>Waiting for sector coverage.</p>'}</div>
-      <div class="briefPanel"><div class="briefHeading"><h3>Watchlist changes</h3><button id="briefWatch" class="sw-link">View all ↗</button></div>
+      <div class="briefPanel" data-market-list="Watchlist changes"><div class="briefHeading"><h3>Watchlist changes</h3><button id="briefWatch" class="sw-link">View all ↗</button></div>
       ${watched.length?'<p>Since '+esc(prior)+'</p>'+watched.slice(0,5).map(move).join(''):watch.length?'':'<p>Star a stock on its chart to see changes here.</p>'}
       ${gaps?'<p>'+gaps+' without comparable closes.</p>':''}</div>
-      <div class="briefPanel" id="briefCalendar"></div>
+      <div class="briefPanel" id="briefCalendar" data-market-list="Upcoming events"></div>
     </div></div></div>`;
 }

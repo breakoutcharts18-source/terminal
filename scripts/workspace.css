@@ -17,6 +17,17 @@
 .desk .side .stock small{font-size:11px}
 .desk :is(button,summary):focus-visible{outline:2px solid var(--key);outline-offset:1px}
 .desk #tape[open]:not(.travel){width:min(1080px,96vw)}
+/* The stock list and the chart share the exact order opened in Markets. */
+.desk .radarControls.fromMarkets>:not(.screenTabs):not(#count){display:none!important}
+.desk .radarControls.fromMarkets .screenTabs button.active{background:transparent;color:var(--faint);box-shadow:none}
+.desk .radarControls.fromMarkets #count{color:var(--key);font-weight:650;padding:9px 2px 4px}
+.desk #marketTrail:not([hidden]){display:flex;align-items:center;gap:9px;flex:none;background:var(--tint);border-bottom:1px solid var(--edge);padding:2px 12px}
+.desk #marketTrail button{background:none;border:0;color:var(--key);font-size:12px;font-weight:650;min-height:32px;padding:4px}
+.desk #marketTrail button:hover{text-decoration:underline}
+.desk #marketReturn{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.desk #marketPosition{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--fg)}
+.desk #marketTrail #marketExit{margin-left:auto;font-weight:500;color:var(--fg);flex:none}
+.desk #tape [data-inspect][aria-current=true]{background:var(--tint);box-shadow:inset 3px 0 var(--key);padding-left:10px}
 #tape .tapeNav{display:flex;align-items:center;gap:5px;padding-bottom:8px}
 #tape .tapeNav #backtest{margin-left:auto;color:var(--key)}
 #tape .tapeNav:has(>button:only-child){display:none}

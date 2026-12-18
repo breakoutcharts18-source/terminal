@@ -113,9 +113,10 @@
     $('scStatus').classList.toggle('sw-warning',!!(storageWarning||paused||note));
   }
   function stock(){
+    window.marketStudies?.markPosition();
     const band=$('swingWhy'),d=active&&board?.details.get(selected);
     band.hidden=true;
-    if(!d||paused||d.why.length||!filtered.some(x=>x.symbol===selected))return;
+    if(window.marketStudies?.browsing||!d||paused||d.why.length||!filtered.some(x=>x.symbol===selected))return;
     const x=filtered.find(r=>r.symbol===selected);
     const unverified=mode==='actual'&&!x.verified;
     band.innerHTML=`<b>${esc(d.name)}</b><span>RS ${x.rs}</span><span>Pivot ₹${fmt(x.pivot,2)} · ${x.gap>0?'+':''}${fmt(x.gap)}%</span>
@@ -195,6 +196,7 @@
   }
   const ordinary=filter;
   filter=function(){
+    if(window.marketStudies?.applyList())return;
     if(!active)return ordinary();
     if(ruleMode!==mode){load();board=null}
     const stop=blocked();
@@ -225,6 +227,7 @@
     $('list').scrollTop=0;
   }
   function toggle(on){
+    window.marketStudies?.leaveList();
     if(active===on)return;
     active=on;board=null;limit=100;
     radar.classList.toggle('swingOn',on);$('swingPanel').hidden=!on;
@@ -264,7 +267,7 @@
     shortlist(){
       const ranked=S.rank(metrics,read('rules'));
       return {list:ranked.list.slice(0,10),details:ranked.details,description:S.presets[ranked.rules.group]+' · '+describe(ranked.rules)};
-    },label:x=>active&&board?.details.get(x.symbol)?.name};
+    },label:x=>!window.marketStudies?.browsing&&active&&board?.details.get(x.symbol)?.name};
   capture();
   function refresh(){
     capture();
