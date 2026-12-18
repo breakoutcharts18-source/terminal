@@ -72,5 +72,8 @@ def install(html,remote):
    lastProviderCheck=Date.now();annualCache.clear();activityCache.clear();lastKey='';refreshProvider();
  }
  setInterval(refreshResearch,300000);document.addEventListener('visibilitychange',refreshResearch);""")
-    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+read('forward_view.js'))+'</script></body></html>')
+    engine=(Path(__file__).parent.parent/'validation'/'entries.cjs').read_text(encoding='utf8')
+    shared=engine[engine.index('function triggers('):engine.index('function bucket(')]
+    forward=read('forward_matches.js').replace('/* ENTRY MATH */',shared)+'\n'+read('forward_view.js')
+    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+forward)+'</script></body></html>')
     return html

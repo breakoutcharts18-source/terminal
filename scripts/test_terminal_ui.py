@@ -233,8 +233,22 @@ smoke = r"""
      select('NOFEED');
      check(!includes('storyMount','Synthetic feed risk item'),'Old call leaked');
      check(!includes('storyMount','Fixture business profile')&&!includes('storyMount','Revenue rose'),'Previous issuer leaked');
-     window.fetch=originalFetch;
      window.studio.view('scan');select('TEST');
+     const input=JSON.stringify(['TEST',actual.TEST.slice(-22)]);
+     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
+     const id=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+     const session=actual.TEST.at(-1)[0],fix={schema:1,fee:.4,from:session,end:session,through:session,
+       history:{},forward:{},ledger:[{d:session,stamp:session+'T19:00',state:'Mixed breadth',ids:{vcp:[id,'f'.repeat(64)]}}]};
+     window.fetch=async url=>String(url).endsWith('/forward.json')?Response.json(fix):new Response('',{status:503});
+     window.marketStudies.open('entries');
+     await until(()=>!!document.querySelector('[data-scope-entry="forward"]'),'No recorded dates');
+     document.querySelector('[data-scope-entry="forward"]').click();
+     document.querySelector('#enIndividuals summary').click();
+     await until(()=>includes('enMatch','1 of 2 matched'),'Frozen stock lookup failed');
+     check(includes('enMatch','TEST')&&includes('enMatch','History unmatched'),'Selection silently changed');
+     check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Forward record overflow');
+     click('tapeClose');
+     window.fetch=originalFetch;
      if(innerWidth>1000){await checkRecovery();return}
      await send('PASS '+innerWidth);
      return;
