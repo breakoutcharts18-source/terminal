@@ -74,6 +74,43 @@ const SwingScreen=(()=>{
       num(b.rsDelta)-num(a.rsDelta)||Math.abs(a.gap)-Math.abs(b.gap)||a.symbol.localeCompare(b.symbol));
     return {list,counts,details,rules:c};
   }
+  // A current review overlay only. Keep rank(), historical studies and
+  // already recorded picks independent of today's failures and watchlist.
+  function dailyGroups(board,rows,date,failures=new Set(),tracked=new Set()){
+    const groups={Ready:[],Developing:[],Avoid:[]},reasons=new Map(),c=board.rules;
+    const eligible=x=>x.date===date&&!x.stale&&!x.unverifiedBridge&&!x.excluded&&x.quality&&
+      (!c.verified||x.verified)&&finite(x.pivot)&&x.pivot>0&&finite(x.gap)&&finite(x.close)&&x.close>=30&&
+      finite(x.turn)&&x.turn>=c.turn&&finite(x.rs);
+    const risk=x=>x.failed||failures.has(x.symbol)?'Failed breakout at this close':
+      finite(x.s50)&&x.close<x.s50&&finite(x.rsDelta)&&x.rsDelta<0?'Below SMA 50 with falling 21-day RS':'';
+    function add(group,x,why){
+      if(reasons.has(x.symbol))return;
+      groups[group].push(x);reasons.set(x.symbol,why);
+    }
+    for(const x of board.list){
+      if(!eligible(x)||risk(x))continue;
+      const setup=board.details.get(x.symbol).groups.length>0;
+      const trend=finite(x.s20)&&finite(x.s50)&&x.close>x.s20&&x.close>x.s50;
+      const closeBy=Math.abs(x.gap)<=3+1e-8;
+      const confirmed=x.gap<0||x.retest||x.triggered&&finite(x.rvol)&&x.rvol>=1.5;
+      if(setup&&trend&&closeBy&&confirmed){
+        add('Ready',x,x.gap<0?'Within 3% below the pivot and above SMA 20 and 50':
+          x.retest?'Pivot retest held within 3% of the pivot':'Breakout within 3% of the pivot on at least 1.5× volume');
+      }else add('Developing',x,!setup?'Leader still forming a setup':!trend?'Waiting for a close above SMA 20 and 50':
+        !closeBy?'Outside the 3% pivot zone':'Waiting for volume confirmation or a retest');
+    }
+    // Failed patterns have already left the normal screener. Include them
+    // separately, together with deteriorating names on the user's lists.
+    const matches=new Set(board.list.map(x=>x.symbol));
+    const warnings=rows.filter(x=>eligible(x)&&risk(x)&&(tracked.has(x.symbol)||matches.has(x.symbol)||
+      ((x.failed||failures.has(x.symbol))&&x.rs>=c.rs)));
+    warnings.sort((a,b)=>Number(tracked.has(b.symbol))-Number(tracked.has(a.symbol))||b.rs-a.rs||a.symbol.localeCompare(b.symbol));
+    for(const x of warnings)add('Avoid',x,risk(x));
+    groups.Ready=groups.Ready.slice(0,10);
+    groups.Developing=groups.Developing.slice(0,10-groups.Ready.length);
+    groups.Avoid=groups.Avoid.slice(0,10);
+    return {groups,reasons};
+  }
   const horizons=[5,10,20];
   function freeze(board,date,state,source,stamp){
     return {date,state,source,stamp,config:{...board.rules},total:board.list.length,
@@ -125,6 +162,6 @@ const SwingScreen=(()=>{
     const canSave=!!next&&ist>=date+'T15:30'&&ist<next+'T09:15';
     return {opening,canSave,stamp:ist.slice(0,16)};
   }
-  return {presets,defaults,config,rank,check,freeze,datesAfter,follow,clock,horizons};
+  return {presets,defaults,config,rank,check,dailyGroups,freeze,datesAfter,follow,clock,horizons};
 })();
 if(typeof module!=='undefined')module.exports=SwingScreen;

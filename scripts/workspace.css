@@ -45,6 +45,12 @@
 #tape .briefPanel{padding:15px 17px;border-radius:12px;border:1px solid var(--edge);min-width:0;background:var(--pane);overflow-wrap:anywhere}
 #tape .briefPanel h3{font-size:15px;color:var(--fg);margin:0;letter-spacing:-.25px}
 #tape .briefPanel p{margin:5px 0 9px}
+#briefGroups{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:3px;padding:3px;background:var(--pad);border-radius:9px;margin:12px 0 9px}
+#tape #briefGroups button{border:1px solid transparent;background:none;font-weight:600;color:var(--faint);font-size:12px;min-width:0;min-height:37px;padding:6px 2px}
+#tape #briefGroups button b{margin-left:3px;font-variant-numeric:tabular-nums}
+#tape #briefGroups [aria-pressed=true]{background:var(--pane);border-color:var(--edge);color:var(--key);box-shadow:0 1px 3px #0001}
+#tape #briefGroups [data-brief-group=Avoid][aria-pressed=true]{color:var(--coral)}
+#tape [data-market-list=Avoid] .briefTag{color:var(--coral);background:var(--pad)}
 #tape :is(.briefHeading,.briefLine){display:flex;align-items:center;justify-content:space-between;gap:5px 10px;flex-wrap:wrap}
 #tape .briefLine{padding:3px 0;font-size:12px}
 #tape .briefLine>span,#tape .briefNumbers{color:var(--faint)}

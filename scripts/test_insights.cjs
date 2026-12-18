@@ -57,6 +57,21 @@ const a=test('announcements',[
 ]);
 assert.equal(a.count,2);assert.equal(a.bySymbol.get('TEST')[1].link,'');
 assert(a.bySymbol.get('TEST')[0].link.endsWith('.pdf'));
+{
+  const day='2025-01-15',batch={date:day,generated:day+'T19:10+05:30',announcements:[
+    {time:day+' 15:31:22',sym:'TEST',subj:'Transcript',text:'Earnings call',pdf:'https://nsearchives.nseindia.in/corporate/earning.pdf'},
+    {time:day+' 15:31:22',sym:'TEST',subj:'Results',text:'Financial results',pdf:'https://malicious.invalid/news'},
+    {time:'2025-01-16 15:00:00',sym:'TEST',subj:'Future',text:'Wrong date'}]};
+  const extra=feeds.dailyFilings(batch,day,day);
+  assert.equal(extra.count,2);
+  assert.throws(()=>feeds.dailyFilings(batch,'2025-01-14',day));
+  assert.throws(()=>feeds.dailyFilings({...batch,generated:'garbage'},day,day));
+  const older={date:day,subject:'Transcript',text:'Earnings call',link:'https://nsearchives.nseindia.com/corporate/earning.pdf'};
+  const joined=feeds.combined([older],[extra],'TEST');
+  assert.equal(joined.length,2);assert.equal(joined[1].link,'');
+  assert.equal(feeds.combined([],[extra],'OTHER').length,0);
+  assert.equal(feeds.calls(feeds.combined([],[extra],'TEST'),[],[])[0].origin,'NSE via Fundamentals Desk');
+}
 assert.equal(test('pledge',[['TEST','2026-09-30','60','0','0']]).bySymbol.get('TEST')[0].pledged,0);
 assert.equal(test('industry',[['TEST','Food']]).bySymbol.get('TEST')[0].name,'Food');
 assert.equal(test('events',[['2026-12-24','TEST','ex','Split']]).bySymbol.get('TEST')[0].subject,'Ex-date');

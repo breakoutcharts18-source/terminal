@@ -110,7 +110,10 @@ async function fetchDaily(out,base,issues,settings){
   const pending=calendar.filter(d=>d>base&&d<=target);
   if(base>target||base<settings.floor||base!==target&&pending.at(-1)!==target)throw Error('Invalid history range. Use Rebuild history if the gap exceeds one year.');
   const snapshots=[],start=Date.now();
-  let cache=null,provider='',certified=false,preferred=proof[target]?'nse':'tej',lastRequest=0;
+  // A matching NSE digest lets the small mirror file take the fast path.
+  // With no fingerprint try the exchange first. TejHQ is the last daily
+  // fallback, independent of the history archive used for first sync.
+  let cache=null,provider='',certified=false,preferred=proof[target]?'mirror':'archive',lastRequest=0;
   try{cache=await caches.open('breakouts-eq-checkpoints-v2')}catch{}
   const sleep=t=>new Promise(resolve=>setTimeout(resolve,t));
   const sources={
@@ -127,7 +130,7 @@ async function fetchDaily(out,base,issues,settings){
     const key=keyFor(date);
     let cached;
     if(cache)try{cached=await (await cache.match(key))?.json()}catch{}
-    const choices=[...new Set([cached?.src,preferred,'nse','archive','mirror','tej'].filter(Boolean))];
+    const choices=[...new Set([cached?.src,preferred,'archive','nse','mirror','tej'].filter(Boolean))];
     for(const src of choices){
       if(!Object.hasOwn(sources,src)||muted.has(src)&&cached?.src!==src)continue;
       const [name,path]=sources[src];
@@ -150,6 +153,7 @@ async function fetchDaily(out,base,issues,settings){
         let batch,verified=false;
         if(src==='tej'){
           const data=JSON.parse(text),rows=data?.data?.rows??data?.rows??data?.data??data;
+          if(proof[date]&&errors.some(msg=>msg.includes('fingerprint mismatch')))throw Error('Unresolved NSE fingerprint mismatch');
           if(!(data?.trading_date||data?.data?.trading_date||data?.date||data?.data?.date||data?.meta?.date)
               &&(!Array.isArray(rows)||rows.some(r=>r?.series==='EQ'&&!r.date&&!r.trading_date)))throw Error('Undated daily response');
           batch=kit.parse(data,date);
@@ -244,7 +248,9 @@ function writeDaily(database,config,blocks){
 }
 
 async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
-  const target=Swing.expected(),kit=dailyKit(),reuse=!!base&&metadata.source==='TejHQ'&&!rebuild;
+  const target=Swing.expected(),kit=dailyKit();
+  const floor=new Date(Date.parse(target)-366*86400000).toISOString().slice(0,10);
+  const reuse=!!base&&base>=floor&&metadata.source==='TejHQ'&&!rebuild;
   if(base>target)throw Error('Saved session is later than the last close. Check the date.');
   if(reuse&&base===target){
     if(mode!=='actual'&&manual)setMode('actual');
@@ -252,8 +258,7 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
     if(mode==='actual')notice('Already current · '+base+' · No downloads needed.');
     return;
   }
-  const floor=new Date(Date.parse(target)-366*86400000).toISOString().slice(0,10);
-  if(reuse&&base<floor)throw Error('Use Tools → Backup & storage → Recovery → Rebuild history to refresh this older cache.');
+  if(base&&base<floor&&!rebuild)status('Refreshing older history · keeping saved data until verified','busy');
   const first=new Date(target);first.setUTCDate(1);first.setUTCMonth(first.getUTCMonth()-1);first.setUTCDate(0);
   const year=first.getUTCFullYear(),years=[year-1,year];
   const jobs=kit.days(reuse?base:floor,target,Swing.session);
@@ -287,7 +292,7 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
     if(Swing.fresh(target)||pendingClose&&(loaded!==jobs.at(-2)||loaded<=base))
       throw Error('The expected session changed. Retry Sync.');
     const active=Object.values(actual).filter(a=>a.at(-1)?.[0]===base).length;
-    if(result.active<1000||reuse&&result.active<active*.8)throw Error('Coverage dropped. Saved history kept.');
+    if(result.active<1000||metadata.source==='TejHQ'&&result.active<active*.8)throw Error('Coverage dropped. Saved history kept.');
     const blocks=result.snapshots,days=reuse?[...(metadata.days||[]),...blocks.map(b=>b.date)]:[];
     const config={
       source:'TejHQ',latestProvider:result.latestProvider,adjusted:false,bridgeVersion:2,bridgeIssues:result.bridgeIssues,

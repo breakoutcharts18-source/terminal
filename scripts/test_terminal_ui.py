@@ -137,7 +137,10 @@ smoke = r"""
        if(uri.includes('/prasoonvj-del/concalls/'))return new Response('# Example Q4 FY26\n*Filed on BSE 2026-05-22*\n### Risks & concerns flagged\n- Synthetic feed risk item about logistics');
        if(!uri.includes('NSE-fundamentals-desk/'))return null;
        const x='https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_TEST.html';
-       if(uri.endsWith('/index.json'))return Response.json({holdings_qe:['2026-09-30','2026-06-30']});
+       const day=Swing.expected();
+       if(uri.endsWith('/index.json'))return Response.json({holdings_qe:['2026-09-30','2026-06-30'],updated:day+'T15:31+05:30',dates:[day]});
+       if(uri.endsWith('/days/'+day+'.json'))return Response.json({date:day,generated:day+'T15:30+05:30',
+         announcements:[{time:day+' 15:00:01',sym:'ROSSARI',subj:'New filing',text:'Backup filing sample',pdf:'https://nsearchives.nseindia.in/corporate/extra.pdf'}]});
        if(uri.endsWith('/holdings/2026-06-30.json'))return Response.json({qe:'2026-06-30',rows:{
          DIVISLAB:{sym:'DIVISLAB',qe:'2026-06-30',filed:'09-JUL-2026',xbrl:x,fii:10,dii:32,promoter:40,public:60}}});
        if(uri.endsWith('/holdings/2026-09-30.json'))return Response.json({qe:'2026-09-30',rows:{
@@ -236,6 +239,7 @@ smoke = r"""
      const call=$('storyMount').querySelector('.callDoc');
      check(call.textContent.includes('Transcript')&&call.textContent.includes('2026-10-22')&&call.querySelector('a').href.includes('/corporate/ROSSARI_22102026'),'Wrong ROSSARI transcript');
      check(call.querySelector('.snapshotNote')&&includes('storyMount','Sample meeting notice')&&includes('storyMount','Sample deck'),'Snapshot or exchange notice missing');
+     await until(()=>includes('storyMount','Backup filing sample')&&includes('storyMount','Additional NSE filings'),'Daily filing supplement missing');
      const picker=$('storyMount').querySelector('[data-type]');
      picker.value='Ratings';picker.dispatchEvent(new Event('change'));
      check(includes('storyMount','Sample rating')&&!includes('storyMount','Sample order'),'Research filters failed');
@@ -308,10 +312,16 @@ smoke = r"""
    await until(()=>$('marketOverview'),'No markets dashboard');
    check(includes('marketOverview','Your shortlist')&&includes('marketOverview','DEMO-BETA'),'Swing list and dashboard disagree');
    check(includes('marketOverview','Invalidation')&&includes('marketOverview','Confirmation'),'Missing setup checks');
+   check($('briefGroups').children.length===3,'Missing review groups');
+   tool('[data-brief-group="Ready"]');
+   check(!$('briefGroups').parentNode.querySelector('.briefStock'),'No forced matches');
+   tool('[data-brief-group="Avoid"]');
+   check(includes('marketOverview','Risk review')&&!includes('marketOverview','Invalidation'),'Failure mixed with entries');
+   tool('[data-brief-group="Developing"]');
    check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Market overview overflow');
    tool('.briefStock');
    check(!$('tape').open&&selected==='DEMO-BETA','Stock did not open in chart');
-   check(filtered.length===1&&$('next').disabled&&$('prev').disabled&&includes('marketReturn','Your shortlist'),'Overview groups leaked into shortlist');
+   check(filtered.length===1&&$('next').disabled&&$('prev').disabled&&includes('marketReturn','Developing'),'Overview groups leaked into shortlist');
    click('next');check(selected==='DEMO-BETA','Single stock escaped into the universe');
    click('marketReturn');check(document.querySelector('.briefStock[aria-current=true]'),'Shortlist position lost');
    const leaders=[...document.querySelectorAll('[data-market-list="Industry leaders"] [data-inspect]')];

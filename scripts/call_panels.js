@@ -138,6 +138,7 @@ const callReview=(()=>{
       picker.onchange=draw;draw();
     });
   }
-  return {view,health:()=>health};
+  return {view,health:()=>health,refresh:()=>catalog(false)};
 })();
 window.concallStatus=callReview.health;
+window.refreshCallIndex=callReview.refresh;

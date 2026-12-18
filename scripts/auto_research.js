@@ -3,6 +3,8 @@
   'use strict';
   const kit=researchFeeds(),feeds={},issues={},labels={industry:'Industry labels',announcements:'Announcements',events:'Board meetings and ex-dates',pledge:'Promoter pledges'};
   const root='https://raw.githubusercontent.com/SandeepMandhan/ekdost-nse-data/';
+  const desk='https://raw.githubusercontent.com/vs916491-maker/NSE-fundamentals-desk/main/site/data/';
+  let supplements=[],deskIssue='',nextCheck=0;
   const files=Object.keys(kit.specs);
   const today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
   let checkTime=0,busy=false,manifest,cache,localOnly=false,documents=new Map(),loadedArchive=false;
@@ -25,6 +27,41 @@
     if(!r.ok)throw Error('HTTP '+r.status);
     return r.json();
   };
+  async function catchUpFilings(){
+    const main=feeds.announcements,old=supplements;
+    const stamp=main?.updated?.slice(0,16).replace(' ','T')+'+05:30';
+    const expected=Swing.expected(),day=today();
+    // Fetch whole exchange days. No ticker, saved rule or account goes out.
+    const index=await json(desk+'index.json');
+    if(!Array.isArray(index?.dates)||!Number.isFinite(Date.parse(index.updated)))throw Error('No daily index');
+    const behind=!main||main.retained||issues.announcements||main.latest<expected||Date.parse(index.updated)>Date.parse(stamp);
+    const floor=new Date(Date.parse(day)-7*86400000).toISOString().slice(0,10);
+    const days=[...new Set(index.dates.filter(d=>typeof d==='string'&&kit.validDate(d)&&d>=floor&&d<=day&&
+      (!main||main.retained||d>=main.latest)))].sort().reverse().slice(0,4);
+    const kept=new Map(old.filter(d=>d.latest>=floor&&d.latest<=day).map(d=>[d.latest,d]));
+    deskIssue='';
+    if(behind){
+      const results=await Promise.allSettled(days.map(async date=>{
+        const prior=kept.get(date);
+        if(prior&&prior.index===index.updated)return;
+        const file=await json(desk+'days/'+date+'.json');
+        if(!file?.announcements?.length&&file?.date===date&&Array.isArray(file.announcements))return;
+        const next=kit.dailyFilings(file,date,day);
+        if(prior&&(next.updated<prior.updated||next.count<prior.count))throw Error('Incomplete replacement');
+        kept.set(date,{...next,index:index.updated});
+      }));
+      if(!days.length||results.some(r=>r.status==='rejected'))deskIssue='Some filing dates unavailable';
+    }
+    supplements=[...kept.values()].sort((a,b)=>b.latest.localeCompare(a.latest)).slice(0,8);
+    await cached('filings-days-v1',supplements);
+    if(supplements.length){
+      const items=new Map();
+      for(const batch of supplements)for(const [s,rows] of batch.bySymbol)
+        items.set(s,[...(items.get(s)||[]),...rows]);
+      documents=kit.remember(documents,{bySymbol:items},day);
+      await cached('call-documents-v1',documents);
+    }
+  }
   function stale(d){return !d||Date.parse(today())-Date.parse(d.slice(0,10))>3*86400000}
   function apply(kind,f){
     feeds[kind]=f;
@@ -69,12 +106,14 @@
     if($('tp-feed')?.getAttribute('aria-pressed')==='true')window.marketStudies?.render();
   }
   async function refresh(){
-    if(busy||document.hidden||mode!=='actual'||Date.now()-checkTime<30*60000)return;
+    if(busy||document.hidden||mode!=='actual'||Date.now()<nextCheck)return;
     busy=true;checkTime=Date.now();
     try{
       if(!loadedArchive){
         const previous=await cached('call-documents-v1');
         if(previous instanceof Map)documents=previous;
+        const old=await cached('filings-days-v1');
+        if(Array.isArray(old))supplements=old.filter(d=>d?.bySymbol instanceof Map&&d.latest<=today());
         loadedArchive=true;
       }
       for(const k of files)if(!feeds[k]){
@@ -88,12 +127,13 @@
         }
       }
       paint();
+      window.refreshCallIndex?.().then(paint).catch(()=>{});
       const [status,info]=await Promise.all([json(root+'main/status.json').catch(()=>null),json('./data/research-health.json').catch(()=>null)]);
       if(info?.schema===2){
         manifest=info;
         if($('tp-daily')?.getAttribute('aria-pressed')==='true')window.marketStudies?.render();
       }
-      for(const kind of files){
+      await Promise.all(files.map(async kind=>{
         const meta=manifest?.feeds?.[kind];
         const fresh=kit.updateStamp(status?.updated),pinned=kit.updateStamp(manifest?.updated);
         const candidates=[];
@@ -121,8 +161,14 @@
           }catch(e){issues[kind]=e.message}
         }
         paint();
-      }
-    }finally{busy=false;paint()}
+      }));
+      try{await catchUpFilings()}catch{deskIssue='Daily filing check unavailable'}
+    }finally{
+      busy=false;
+      const delayed=files.some(k=>!feeds[k]||feeds[k].retained||issues[k]||stale(feeds[k].updated));
+      nextCheck=Date.now()+(delayed||deskIssue?10:30)*60000;
+      paint();
+    }
   }
   const showDate=k=>feeds[k]?.retained?'Archived file':feeds[k]?.updated||'Unavailable';
   const notice=k=>feeds[k]?.retained?' · Refresh unavailable':issues[k]?' · Saved data, refresh unavailable':stale(feeds[k]?.updated)?' · Older source':'';
@@ -131,7 +177,7 @@
     const open=same?[...node.querySelectorAll('details[open]')].map(d=>d.dataset.section):[];
     const previous=same&&node.querySelector('[data-type]')?.value;
     node.dataset.liveResearch=sym;node.dataset.scope=scope;node.className='liveResearch sw';
-    const events=row('events',sym).filter(x=>x.date>=today()),posts=row('announcements',sym),pledge=row('pledge',sym)[0];
+    const events=row('events',sym).filter(x=>x.date>=today()),posts=kit.combined(row('announcements',sym),supplements,sym),pledge=row('pledge',sym)[0];
     const business=scope==='story';
     const calls=kit.calls(posts,documents.get(sym)||[],window.businessStoryEngine?.mcapRows(sym)||[]);
     const filing=(r,label='NSE')=>r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`:'';
@@ -154,6 +200,7 @@
     const val=n=>finite(n)?fmt(n,2)+'%':'—';
     node.innerHTML=`<div class="sw-row sw-between"><b class="sw-kicker">Automatic research</b><button class="sw-link" data-health>Data health</button></div>
       <small>Announcements · NSE via EkDost · ${esc(state)}</small>
+      ${posts.some(r=>r.desk)?'<small>Additional NSE filings via Fundamentals Desk · '+esc(posts.find(r=>r.desk).date)+'</small>':''}
       ${business?library:`<button type="button" class="sw-link showCalls" data-calls>Concalls & presentations →</button>`}
       ${events.length?`<h4>Upcoming · ${esc(showDate('events')+notice('events'))}</h4>${events.slice(0,3).map(r=>details(r,true)).join('')}`:''}
       ${pledge&&scope==='finance'?`<p>Promoter holding ${val(pledge.promoter)} · Pledged share of promoter stake ${val(pledge.pledged)}<br><small>Reported ${esc(pledge.date)}${esc(notice('pledge'))}</small></p>`:''}
@@ -195,13 +242,14 @@
         const dates=a?(a.retained?'Archive checked in source run ':'Source run ')+a.updated+(a.latest?' · '+(k==='events'?'Furthest event ':'Newest item ')+a.latest:''):'';
         return line(labels[k],info,(issues[k]?issues[k]+(a?' · Retained cache · ':''):'')+dates);
       }).join('')}
+      ${line('Daily filing backup',supplements.length?'NSE via Fundamentals Desk · '+supplements.map(d=>d.latest).join(', '):'Supplement when the rolling feed is behind',deskIssue||'Duplicate filing links are combined. Coverage can have gaps.')}
       ${line('Concalls and presentations','NSE filing links · 45-day source window','Business separates transcripts from notices. Up to 24 linked documents per company from the past year are retained on this device when seen. Coverage can have gaps.')}
       ${line('Concall review',window.concallStatus?.()||'Coverage pending','Scheduled PDF checks · selected management excerpts where available. Market Desk AI notes are separate. Comparisons require an explicit target and comparable filings.')}
       ${line('Company filings',results+' quarterly · '+holders+' ownership · '+profiles+' profiles loaded','Public Fundamentals Desk feed. Checked on demand by symbol group and hourly while open. Figures are extracted automatically. Verify the linked filing.'+(errors?' '+errors+' file checks failed. Saved or archived data may appear.':''))}
       ${line('Quarterly analysis','Calculated from filings','Reported figures and exact matching periods only. Estimates use the loaded close. Company descriptions are third-party summaries.')}
       ${line('Annual statements and activities','Phddata · where covered','Fetched by symbol. The fiscal year is shown on each record.')}
       ${line('MCapital tables and notes','Dated reference only','Original export dates apply. Excluded from the automatic price studies.')}
-      <p>Research checks every 30 minutes while the terminal is visible in actual mode. The source publishes on its own schedule. ${localOnly?'Storage is unavailable. Data may last only for this session.':''}</p>
+      <p>Research checks every 30 minutes while the terminal is visible with real prices. Delayed feeds retry after 10 minutes. Providers publish on their own schedules. ${localOnly?'Storage is unavailable. Data may last only for this session.':''}</p>
       <p>Announcements, dates, sectors and pledges use the <a href="https://github.com/SandeepMandhan/ekdost-nse-data" target="_blank" rel="noopener noreferrer">EkDost mirror ↗</a>. Confirm changes against the exchange filings. The scheduled build checks file integrity and never receives browser records.</p>`;
     const diagnostics=document.createElement('button');
     diagnostics.textContent='NSE feed diagnostics';
@@ -223,6 +271,7 @@
     return manifest.listings;
   },sector:s=>row('industry',s)[0]?.name,
     reportCache:(key,value)=>key.startsWith('report:1:')?cached(key,value):Promise.resolve()};
-  addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,300000);
+  addEventListener('online',()=>{nextCheck=0;refresh()});
+  addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,60000);
   setTimeout(refresh,500);
 })();

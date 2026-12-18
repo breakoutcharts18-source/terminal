@@ -31,6 +31,10 @@
     }
     if(t.id==='industryTable'){app.close();$('sectorBtn').click();return}
     if(t.dataset.inspect){inspectStock(t);return}
+    if(t.dataset.briefGroup){
+      briefGroup=t.dataset.briefGroup;render();
+      $('briefGroups').querySelector('[aria-pressed=true]').focus({preventScroll:true});return
+    }
     if(t.dataset.work){
       tab=t.dataset.work;if(tab==='daily')resultsMode=false;
       if(t.dataset.result)split=t.dataset.result;
@@ -294,6 +298,21 @@
   $('timeTravel').onclick=replay;
   window.marketStudies={market,open,render,simulated,calendar,applyList,markPosition,leaveList,get browsing(){return !!review}};
   market();
+  // An open dashboard must pause at the next close even when every price
+  // provider is delayed. Refresh also runs after waking a sleeping tab.
+  let lastExpected=Swing.expected();
+  function checkClose(){
+    if(document.hidden||mode!=='actual')return;
+    const expected=Swing.expected();
+    if(expected===lastExpected)return;
+    lastExpected=expected;
+    if(session!==expected){
+      if(review&&['daily','overview'].includes(review.tab))leaveList();
+      if(tab==='daily'||tab==='overview')render();
+    }
+  }
+  document.addEventListener('visibilitychange',checkClose);
+  setInterval(checkClose,30000);
   function route(){
     if(['#insights','#markets'].includes(location.hash))open();
     if(location.hash==='#radar')open('daily');

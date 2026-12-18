@@ -266,7 +266,8 @@
   window.swingPanel={stock,capture,
     shortlist(){
       const ranked=S.rank(metrics,read('rules'));
-      return {list:ranked.list.slice(0,10),details:ranked.details,description:S.presets[ranked.rules.group]+' · '+describe(ranked.rules)};
+      const prior=archive('auto').find(row=>row.date<current().latest);
+      return {...ranked,prior:prior?.picks.map(p=>p.s)||[],description:S.presets[ranked.rules.group]+' · '+describe(ranked.rules)};
     },label:x=>!window.marketStudies?.browsing&&active&&board?.details.get(x.symbol)?.name};
   capture();
   function refresh(){

@@ -162,4 +162,14 @@ const reports=(()=>{
   }
   return {load,ownership,comparison,price,coverage,diagnostics,owners,profiles,exportQuarters,runScan};
 })();
-window.filingDesk={comparison:reports.comparison,diagnostics:reports.diagnostics,scan:()=>reports.runScan(true)};
+window.filingDesk={comparison:reports.comparison,diagnostics:reports.diagnostics,scan:()=>reports.runScan(true),
+  // Read only the public initial-letter groups already used by the company
+  // view. Share its one-hour cache and limit concurrent background requests.
+  async warm(symbols){
+    const queue=[...new Set(symbols.map(s=>filingData().shard(s)))];
+    const worker=async()=>{
+      while(queue.length&&mode==='actual'&&!document.hidden)await reports.load(queue.shift(),'fund');
+    };
+    await Promise.all([worker(),worker()]);
+  }
+};

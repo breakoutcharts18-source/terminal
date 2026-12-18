@@ -80,6 +80,7 @@ function returnToList(){
   if(!review){open('overview');return}
   if(review.tab==='daily'){screenKey=review.screenKey;resultsMode=false}
   if(review.tab==='breaks')split=review.split;
+  if(review.tab==='overview'&&['Ready','Developing','Avoid'].includes(review.group))briefGroup=review.group;
   open(review.tab);
   app.querySelector('.sw-main').scrollTop=review.top;
   const row=app.querySelector('[data-inspect][aria-current="true"]');
@@ -111,7 +112,7 @@ function calendar(){
   host.innerHTML=`<div class="briefHeading"><h3>Upcoming events</h3><small>${esc(status)}</small></div>
     ${rows.length?rows.slice(0,4).map(item).join('')+(rows.length>4?'<details><summary>All remaining events ('+(rows.length-4)+')</summary>'+rows.slice(4).map(item).join('')+'</details>':''):'<p>No upcoming events reported for the shortlist and watchlist.</p>'}`;
 }
-let briefSymbols=[];
+let briefSymbols=[],briefGroup='',briefSession='';
 function overview(){
   const {view,source}=sessionData(),demo=mode==='demo';
   if(!current()||!session)return `<div class="sw-call" id="listsPaused"><b>Waiting for the latest close</b>
@@ -122,8 +123,19 @@ function overview(){
   const watch=metrics.filter(x=>research[mode+':'+x.symbol]?.star);
   const watched=watch.filter(x=>!x.stale&&!x.unverifiedBridge&&x.date===session&&prior&&data[x.symbol]?.at(-2)?.[0]===prior&&finite(x.change))
     .sort((a,b)=>Math.abs(b.change)-Math.abs(a.change)||a.symbol.localeCompare(b.symbol));
-  const picks=board.list.filter(x=>!failures.has(x.symbol));
-  briefSymbols=[...watch,...picks].map(x=>x.symbol);
+  const tracked=new Set([...board.prior,...watch.map(x=>x.symbol)]);
+  const {groups,reasons}=SwingScreen.dailyGroups(board,metrics,session,failures,tracked);
+  if(briefSession!==mode+session){briefGroup='';briefSession=mode+session}
+  const category=briefGroup||Object.keys(groups).find(k=>groups[k].length)||'Ready';
+  const picks=groups[category],warning=category==='Avoid';
+  if(!demo&&!navigator.connection?.saveData)
+    window.filingDesk?.warm([...groups.Ready,...groups.Developing].map(x=>x.symbol)).catch(()=>{});
+  const captions={
+    Ready:'Setups within 3% of the pivot, above SMA 20 and 50. Check the chart before acting.',
+    Developing:'Matches your rules but still needs confirmation. See the reason below each stock.',
+    Avoid:'Failed breakouts meeting your liquidity and RS minimums, plus weakness in matched, watched or previously shortlisted stocks.'
+  };
+  briefSymbols=[...watch,...groups.Ready,...groups.Developing].map(x=>x.symbol);
   const price=v=>finite(v)?'₹'+fmt(v,2):'—';
   const pct=v=>finite(v)?fmt(v,1)+'%':'—';
   const dateLabel=demo?'Sample data':esc(source);
@@ -133,14 +145,16 @@ function overview(){
     const d=board.details.get(x.symbol),bars=data[x.symbol]||[],cross=x.close>=x.pivot;
     const low=bars.length>=10?Math.min(...bars.slice(-10).map(b=>b[3])):null;
     const evidence=d.tags.map(t=>t.text).join(' · ')||'Leader passing the saved rules';
+    const reason=reasons.get(x.symbol);
     return `<article class="briefPick">
       <div class="briefLine"><button data-inspect="${esc(x.symbol)}" class="briefStock">${esc(x.symbol)} ↗</button>
-      <span class="briefTag">${esc(d.name)}</span><span>RS ${x.rs}</span><b>${price(x.close)}</b></div>
+      <span class="briefTag">${warning?(x.failed||failures.has(x.symbol)?'Failed breakout':'Weakening'):esc(d.name)}</span><span>RS ${x.rs}</span><b>${price(x.close)}</b></div>
+      <small>${esc(reason)}</small>
       <div class="briefLine briefNumbers"><span>Pivot ${price(x.pivot)} · ${signed(x.gap)}</span>
-        <details><summary>Why this stock?</summary><div><b>${esc(evidence)}</b>
+        ${warning?'<span class="sw-down">Risk review</span>':`<details><summary>Why this stock?</summary><div><b>${esc(evidence)}</b>
         <p>RS rank ${x.rs} · Volume ${finite(x.rvol)?fmt(x.rvol,2)+'×':'—'} · Average turnover ₹${fmt(x.turn,1)} cr.</p>
         <p><b>Confirmation</b> · ${cross?'Next close holds at or above':'Close above'} ${price(x.pivot)}${cross?'.':' with volume at least 1.5× the prior 20-day average.'}</p>
-        <p><b>Invalidation</b> · ${cross?'A close back below the pivot.':finite(low)?'A close below the 10-session low of '+price(low)+'.':'Check the base low on the chart.'}</p></div></details></div>
+        <p><b>Invalidation</b> · ${cross?'A close back below the pivot.':finite(low)?'A close below the 10-session low of '+price(low)+'.':'Check the base low on the chart.'}</p></div></details>`}</div>
     </article>`;
   };
   const move=x=>`<div class="briefLine">${badge(x.symbol)} <span>${failures.has(x.symbol)?'Failed breakout':x.gap>=0?'Above pivot':'Below pivot'}</span> <b>${signed(x.change)}</b></div>`;
@@ -157,11 +171,14 @@ function overview(){
       <div><small>Above 50-day average</small><strong>${pct(t.p50)}</strong><small>5 days · ${signed(view.delta50,' pp')}</small></div>
       <div><small>Monthly highs / lows</small><strong>${highs?highs.hi+' / '+highs.lo:'—'}</strong><button class="sw-link" data-result="Failed" data-work="breaks">${failures.size} failed breaks ↗</button></div>
     </div>
-    <div class="briefColumns"><div class="briefPanel" data-market-list="Your shortlist">
-      <div class="briefHeading"><h3>Your shortlist · ${picks.length}</h3><button id="briefRules" class="sw-link">Swing rules ↗</button></div>
+    <div class="briefColumns"><div class="briefPanel" data-market-list="${category}">
+      <div class="briefHeading"><h3>Your shortlist</h3><button id="briefRules" class="sw-link">Swing rules ↗</button></div>
       <p>${esc(board.description)}</p>
-      ${picks.map(detail).join('')||'<p>No stocks matched these rules. The list stays empty until a setup qualifies.</p>'}
-      <p>Up to 10 matches. RS is relative strength on a 1–99 scale. Confirmation and invalidation are chart checks. Review security type and corporate actions.</p>
+      <div id="briefGroups" role="group" aria-label="Review group">${Object.entries(groups).map(([k,v])=>
+        `<button data-brief-group="${k}" aria-pressed="${category===k}">${k} <b>${v.length}</b></button>`).join('')}</div>
+      <p>${captions[category]}</p>
+      ${picks.map(detail).join('')||'<p>No stocks in this group for this close.</p>'}
+      <details><summary>How the groups work</summary><p>Up to 10 setups in your saved order, Ready first. A close at or above the pivot also requires a retest or breakout with at least 1.5× volume. Avoid takes priority and shows up to 10 separate risk flags. Weakening means a close below SMA 50 with a negative 21-session RS change. The groups use price rules, not estimated win rates.</p></details>
       <button class="sw-link" data-work="daily">Explore all setup lists →</button>
     </div><div class="briefRail">
       <div class="briefPanel" data-market-list="Industry leaders"><div class="briefHeading"><h3>Industry leaders</h3><button class="sw-link" data-work="rotation">Rotation ↗</button></div>

@@ -88,6 +88,30 @@ function researchFeeds(){
   }
   const callTypes=['Transcript','Recording','Presentation','Call or meeting notice'];
   const key=r=>r.link?r.link.replace('nsearchives.nseindia.in/','nsearchives.nseindia.com/'):r.date+'|'+r.subject+'|'+r.text;
+  // These daily files cover one IST date each. They supplement the rolling
+  // mirror rather than replacing a larger batch with just one day's rows.
+  function dailyFilings(doc,date,today){
+    if(!validDate(date)||date>today||doc?.date!==date||!Array.isArray(doc.announcements)||
+       doc.announcements.length>20000||!/^20\d\d-\d\d-\d\dT\d\d:\d\d(?::\d\d)?\+05:30$/.test(doc.generated)||
+       !Number.isFinite(Date.parse(doc.generated))||doc.generated.slice(0,10)<date||
+       Date.parse(doc.generated)>Date.now()+900000)throw Error('Unverified filing date');
+    const rows=[specs.announcements[1].split(',')];
+    for(const r of doc.announcements){
+      if(typeof r?.sym!=='string'||typeof r.time!=='string'||!r.time.startsWith(date+' ')||
+        !/^\d\d:\d\d:\d\d$/.test(r.time.slice(11))||typeof r.subj!=='string'||typeof r.text!=='string')continue;
+      rows.push([date,r.sym,r.subj,r.text,exchange(r.pdf)]);
+    }
+    const parsed=parse('announcements',rows,today,1);
+    return {...parsed,updated:doc.generated};
+  }
+  function combined(posts,days,sym){
+    const seen=new Set();
+    const extra=days.flatMap(day=>(day.bySymbol.get(sym)||[]).map(r=>({...r,desk:true})));
+    return [...posts,...extra].filter(r=>{
+      const id=key(r);if(seen.has(id))return false;
+      seen.add(id);return true;
+    }).sort((a,b)=>b.date.localeCompare(a.date));
+  }
   // Keep older documents that have rolled out of the mirror's 45-day window
   // on this device. Never assert continuous coverage between refreshes.
   function remember(previous,feed,today){
@@ -125,7 +149,7 @@ function researchFeeds(){
       }catch{}
       return '';
     }
-    for(const r of posts)add(r,'NSE');
+    for(const r of posts)add(r,r.desk?'NSE via Fundamentals Desk':'NSE');
     for(const r of archive)add(r,'Saved NSE filing');
     for(const [date,tags,note,link,title] of snapshot){
       if(tags.includes('earnings_call'))add({date,subject:'Earnings call',text:title,link,note},'Snapshot');
@@ -146,6 +170,6 @@ function researchFeeds(){
     }
     return [...grouped.values()];
   }
-  return {specs,parse,exchange,accept,updateStamp,validDate,category,calls,remember,callTypes,groupFilings};
+  return {specs,parse,exchange,accept,updateStamp,validDate,category,calls,remember,callTypes,groupFilings,dailyFilings,combined};
 }
 if(typeof module!=='undefined')module.exports=researchFeeds();

@@ -44,7 +44,8 @@ async function run(out,base,hashes={},broken=false,pending=false,alternate=false
 }
 async function checks(){
   const hash=await kit.digest(kit.csv(file(target),target).canonical);
-  const {result}=await run(saved,d,{[target]:hash});
+  const {result,network}=await run(saved,d,{[target]:hash});
+  assert.equal(network,4,'One file per session plus the legacy anchor, without failed provider probes');
   assert(!result.error,result.error);assert(result.checked);assert.equal(result.snapshots.length,3);
   assert.equal(result.latestProvider,'EkDost mirror');
   const blocks=new Map(result.snapshots.map(b=>['session:'+b.date,b]));

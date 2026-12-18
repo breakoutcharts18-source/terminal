@@ -28,6 +28,28 @@ assert.equal(S.rank([{...first,s200:94}],{trend:'stack'}).list.length,0);
 assert.equal(S.rank([{...first,s20:100}],{trend:'both'}).list.length,0);
 assert.deepEqual(S.config({rs:0,group:'constructor',turn:'2'}),S.defaults);
 const start='2026-12-17',dates=S.datesAfter(start,session);
+{
+  const names=[
+    {...first,gap:-3},{...cross,gap:3},{...retest,gap:-3.1},
+    {...first,symbol:'FAIL',failed:true},{...first,symbol:'BREAK'},
+    {...first,symbol:'WEAK',rs:55,rsDelta:-10,s50:110},
+    {...first,symbol:'OLD',failed:true,stale:true},
+    {...first,symbol:'GAP',failed:true,unverifiedBridge:true},
+    {...first,symbol:'WRONG',date:'2026-12-15'},
+    {...first,symbol:'ILLIQUID',failed:true,turn:.02}
+  ].map(x=>({date:start,...x}));
+  const saved=S.rank(names,{}),before=S.freeze(saved,start);
+  const {groups,reasons}=S.dailyGroups(saved,names,start,new Set(['BREAK']),new Set(['WEAK']));
+  assert.deepEqual(groups.Ready.map(x=>x.symbol),['CROSS','EXAMPLE']);
+  assert.deepEqual(groups.Developing.map(x=>x.symbol),['TEST']);
+  assert.deepEqual(groups.Avoid.map(x=>x.symbol),['WEAK','BREAK','FAIL']);
+  assert.match(reasons.get('WEAK'),/falling/);
+  assert.deepEqual(S.freeze(saved,start),before);
+  const limits=Array.from({length:25},(_,i)=>({...first,date:start,symbol:'L'+i,gap:i<4?-2:-4}));
+  const lists=S.dailyGroups(S.rank(limits,{}),limits,start).groups;
+  assert.equal(lists.Ready.length,4);assert.equal(lists.Developing.length,6);
+  assert.equal(S.dailyGroups(S.rank(limits,{group:'cross'}),limits,start).groups.Ready.length,0);
+}
 assert.equal(dates[4],'2026-12-24');assert.equal(dates[5],'2026-12-28');
 const clock=iso=>S.clock(start,session,new Date(iso+'+05:30'));
 assert.equal(clock(start+'T15:29').canSave,false);

@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: '30 13 * * *' # 19:00 IST; provider must deliver final EOD
     - cron: '45 2 * * *' # 08:15 IST; check overnight filings and late closes
+    - cron: '47 15 * * 1-5' # 21:17 IST after the evening filing batches
+    - cron: '47 19 * * *' # 01:17 IST catch-up after the late exchange mirror
   pull_request:
     branches: [main]
     paths:
