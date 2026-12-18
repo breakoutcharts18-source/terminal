@@ -9,17 +9,43 @@ const rows=new Map(),episodes=[],splits=new Set();
 for(const line of fs.readFileSync(path.join(repo,'meta/corpactions.csv'),'utf8').split(/\r?\n/).slice(1)){
   const [s,d]=line.split(',');if(s&&d)splits.add(s+'/'+d);
 }
-const files=fs.readdirSync(path.join(repo,'bhav')).flatMap(name=>{
+const available=fs.readdirSync(path.join(repo,'bhav')).flatMap(name=>{
   const m=/^sec_bhavdata_full_(\d\d)(\d\d)(\d{4})\.csv$/.exec(name);
   return m?[{name,d:m[3]+'-'+m[2]+'-'+m[1]}]:[];
-}).filter(x=>x.d<='2026-12-17').sort((a,b)=>a.d.localeCompare(b.d)).slice(-405);
+}).filter(x=>x.d<='2026-12-17').sort((a,b)=>a.d.localeCompare(b.d));
+// The mirror omits the Sunday budget session. Check the complete 2026
+// calendar before choosing 405 sessions and require both prior-close links.
+const {session}=require('../scripts/swing_engine.js');
+const {execFileSync}=require('node:child_process');
+for(let time=Date.parse('2026-01-01');time<=Date.parse('2026-12-17');time+=86400000){
+  const d=new Date(time).toISOString().slice(0,10);
+  if(!session(d)||available.some(f=>f.d===d))continue;
+  const name=kit.file(d),url='https://nsearchives.nseindia.com/products/content/'+name;
+  const raw=execFileSync('curl',['--fail','--silent','--show-error','--proto','=https','--max-time','18','--retry','2',
+    '--max-filesize','3000000','--header','Accept: text/csv',url],{encoding:'utf8',maxBuffer:3000000});
+  const {rows:parsed,canonical}=kit.csv(raw,d);
+  const fingerprint=require('node:crypto').createHash('sha256').update(canonical).digest('hex');
+  console.log('NSE addition',d,kit.parse(parsed,d).size,fingerprint);
+  available.push({d,name,raw});
+}
+const files=available.sort((a,b)=>a.d.localeCompare(b.d)).slice(-405);
 assert.equal(files.length,405);
 let resets=0,seen=0,previous='';
 const causes={},segments=[],strict=new Map();
 function stop(x){if(x?.bars.length>=50)segments.push(x)}
 function finish(x){if(x?.bars.length>=50)episodes.push(x)}
-for(const {d,name} of files){
-  const day=kit.parse(kit.csv(fs.readFileSync(path.join(repo,'bhav',name),'utf8'),d).rows,d);
+for(const {d,name,raw} of files){
+  const day=kit.parse(kit.csv(raw||fs.readFileSync(path.join(repo,'bhav',name),'utf8'),d).rows,d);
+  if(previous){
+    let overlap=0,consistent=0;
+    for(const [s,{prev}] of day){
+      const last=rows.get(s)?.bars.at(-1);
+      if(last?.[0]!==previous)continue;
+      overlap++;consistent+=+(Math.abs(prev-last[4])<=Math.max(.011,last[4]*.00005));
+    }
+    if(raw||previous==='2026-02-01'||consistent<overlap*.98)console.log('BRIDGE',previous,d,consistent,overlap);
+    assert(overlap>=1000&&consistent>=overlap*.9,'Unreconciled session '+d);
+  }
   for(const [s,{row,prev}] of day){
     if(/ETF|BEES|REIT|INVIT|GILT|LIQUID|LOWVOL|^NIFTY|^BANKNIFTY|^FINNIFTY|^MIDCPNIFTY|^SENSEX/i.test(s))continue;
     let x=rows.get(s);
