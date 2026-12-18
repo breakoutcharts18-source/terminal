@@ -24,14 +24,14 @@ assert.throws(()=>kit.restore([],{days:[target],baseDate:d},new Map()),/missing/
 const page=fs.readFileSync(process.argv[2],'utf8');
 const actor=page.slice(page.indexOf('function workerMain(){'),page.indexOf('async function sync(manual=false,rebuild=false)'));
 assert(actor.includes('fetchDaily')&&!actor.includes('catchUp('));
-async function run(out,base,hashes={},broken=false,pending=false){
+async function run(out,base,hashes={},broken=false,pending=false,alternate=false){
   let result,historyRequests=0,network=0;
   const context={AbortSignal,TextEncoder,URL,crypto:globalThis.crypto,Date,setTimeout,console,
     self:{postMessage:v=>{if(!v.status)result=v}},
     fetch:async uri=>{
       network++;
       if(uri.includes('parquet')){historyRequests++;throw Error('Full refresh')}
-      if(!uri.includes('githubusercontent'))return {ok:false,status:403};
+      if(alternate?!uri.startsWith('https://archives.nseindia.com/'):!uri.includes('githubusercontent'))return {ok:false,status:403};
       const day='2026-12-'+uri.match(/full_(\d\d)/)[1];
       if(pending&&day===target)return {ok:false,status:404};
       return {ok:true,text:async()=>broken&&day==='2026-12-15'?'bad data':file(day)};
@@ -53,6 +53,10 @@ async function checks(){
   assert.equal((await run(reloaded,target)).network,0);
   assert.match((await run(saved,d,{},true)).result.error,/No validated session/);
   assert.match((await run(saved,d,{[target]:'bad'})).result.error,/fingerprint/);
+  const secondary=(await run(saved,d,{[target]:hash},false,false,true)).result;
+  assert.equal(secondary.latestProvider,'NSE alternate archive');
+  assert.equal(secondary.checked,true);assert.equal(secondary.snapshots.length,3);
+  assert.match((await run(saved,d,{[target]:'bad'},false,false,true)).result.error,/fingerprint/);
   const prior=(await run(saved,d,{},false,true)).result;
   assert.equal(prior.latest,'2026-12-15');
   assert.deepEqual(Array.from(prior.snapshots,b=>b.date),['2026-12-14','2026-12-15']);

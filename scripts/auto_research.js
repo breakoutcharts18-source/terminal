@@ -101,11 +101,16 @@
           candidates.push([manifest.revision,meta.sha256,pinned]);
         if(fresh&&status.parts?.[kind]==='ok')candidates.push(['main','',fresh]);
         candidates.sort((a,b)=>b[2].localeCompare(a[2]));
+        // A checksum proves which file was read, not when the exchange updated it.
+        // Only fill an empty device from a retained file, after fresh sources fail.
+        if(!feeds[kind]&&pinned&&meta?.ok===false&&/^[a-f0-9]{40}$/.test(manifest.revision)&&/^[a-f0-9]{64}$/.test(meta.sha256))
+          candidates.push([manifest.revision,meta.sha256,pinned,true]);
         issues[kind]='Feed unavailable';
-        for(const [revision,proof,stamp] of candidates){
-          if(feeds[kind]?.updated===stamp&&(!proof||feeds[kind].verified)){delete issues[kind];break}
+        for(const [revision,proof,stamp,retained=false] of candidates){
+          if(!feeds[kind]?.retained&&feeds[kind]?.updated===stamp&&(!proof||feeds[kind].verified)){delete issues[kind];break}
           try{
             const next=await loadBatch(kind,revision,proof,stamp);
+            next.retained=retained;
             if(!kit.accept(kind,feeds[kind],next))throw Error('Incomplete or older feed');
             apply(kind,next);await cached(kind,next);
             if(kind==='announcements'){
@@ -119,8 +124,8 @@
       }
     }finally{busy=false;paint()}
   }
-  const showDate=k=>feeds[k]?.updated||'Unavailable';
-  const notice=k=>issues[k]?' · Check source':stale(feeds[k]?.updated)?' · Older source':'';
+  const showDate=k=>feeds[k]?.retained?'Archived file':feeds[k]?.updated||'Unavailable';
+  const notice=k=>feeds[k]?.retained?' · Refresh unavailable':issues[k]?' · Saved data, refresh unavailable':stale(feeds[k]?.updated)?' · Older source':'';
   function panel(node,sym,scope='finance'){
     const same=node.dataset.liveResearch===sym&&node.dataset.scope===scope;
     const open=same?[...node.querySelectorAll('details[open]')].map(d=>d.dataset.section):[];
@@ -187,7 +192,7 @@
       <div class="sw-row sw-between"><h3>Automatic research</h3><em>${busy?'Refreshing…':checkTime?'Checked '+new Date(checkTime).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Starts in actual mode'}</em></div>
       ${files.map(k=>{
         const a=feeds[k],info=a?`${a.count.toLocaleString('en-IN')} rows · ${a.verified?'Checksum matched':'Schema checked'}${notice(k)}`:mode==='demo'?'Demo':busy?'Checking…':'Unavailable';
-        const dates=a?'Source run '+a.updated+(a.latest?' · '+(k==='events'?'Furthest event ':'Newest item ')+a.latest:''):'';
+        const dates=a?(a.retained?'Archive checked in source run ':'Source run ')+a.updated+(a.latest?' · '+(k==='events'?'Furthest event ':'Newest item ')+a.latest:''):'';
         return line(labels[k],info,(issues[k]?issues[k]+(a?' · Retained cache · ':''):'')+dates);
       }).join('')}
       ${line('Concalls and presentations','NSE filing links · 45-day source window','Business separates transcripts from notices. Up to 24 linked documents per company from the past year are retained on this device when seen. Coverage can have gaps.')}

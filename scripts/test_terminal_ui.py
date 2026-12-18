@@ -155,9 +155,14 @@ smoke = r"""
      window.fetch=async (url,opts)=>{
        const uri=String(url);
        if(uri.includes('NSE-fundamentals-desk/')||uri.endsWith('concall-index.json')||uri.includes('/prasoonvj-del/concalls/'))return mockReports(uri);
-       if(uri.endsWith('research-health.json'))return Response.json({});
+       if(uri.endsWith('research-health.json')){
+         const csv='date,symbol,kind,text\n2027-12-31,TEST,ex,Dividend';
+         const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(csv));
+         const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+         return Response.json({schema:2,revision:'b'.repeat(40),updated:'2025-12-01 10:00 IST',feeds:{events:{ok:false,sha256}}});
+       }
        if(uri.includes('ekdost-nse-data/')){
-         if(uri.endsWith('/status.json'))return Response.json({updated:'2025-12-01 10:00 IST',parts:{industry:'ok',events:'ok',pledge:'ok',announcements:'ok'}});
+         if(uri.endsWith('/status.json'))return Response.json({updated:'2025-12-01 10:00 IST',parts:{industry:'ok',events:'blocked',pledge:'ok',announcements:'ok'}});
          if(uri.endsWith('/events.csv'))return new Response('date,symbol,kind,text\n2027-12-31,TEST,ex,Dividend');
          const k=uri.endsWith('/ann.csv')?'announcements':uri.endsWith('/pledge.csv')?'pledge':'industry';
          const csv=[researchFeeds().specs[k][1]];
@@ -192,6 +197,7 @@ smoke = r"""
      click('insights');check($('listsPaused')&&!$('marketOverview'),'Stale markets should pause');click('tapeClose');
      const targetPanel=document.createElement('div');
      await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Call or meeting notice')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
+     check(window.autoResearch.calendar(['TEST']).status.includes('Archived file'),'Retained events shown as fresh');
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
      click('swingTab');
      check(!filtered.length&&$('scSave').disabled&&includes('scStatus','Sync'),'Stale Swing results');

@@ -116,6 +116,7 @@ async function fetchDaily(out,base,issues,settings){
   const sources={
     tej:['TejHQ','https://api.tejhq.dev/v1/snapshot/nse?date='],
     nse:['NSE archive','https://nsearchives.nseindia.com/products/content/'],
+    archive:['NSE alternate archive','https://archives.nseindia.com/products/content/'],
     mirror:['EkDost mirror','https://raw.githubusercontent.com/SandeepMandhan/ekdost-nse-data/main/bhav/']
   };
   const muted=new Set();
@@ -126,7 +127,7 @@ async function fetchDaily(out,base,issues,settings){
     const key=keyFor(date);
     let cached;
     if(cache)try{cached=await (await cache.match(key))?.json()}catch{}
-    const choices=[...new Set([cached?.src,preferred,'tej','nse','mirror'].filter(Boolean))];
+    const choices=[...new Set([cached?.src,preferred,'nse','archive','mirror','tej'].filter(Boolean))];
     for(const src of choices){
       if(!Object.hasOwn(sources,src)||muted.has(src)&&cached?.src!==src)continue;
       const [name,path]=sources[src];
@@ -156,7 +157,7 @@ async function fetchDaily(out,base,issues,settings){
         else{
           const {rows,canonical}=kit.csv(text,date);
           if(proof[date]&&await kit.digest(canonical)!==proof[date])throw Error('NSE fingerprint mismatch');
-          verified=!!proof[date]||src==='nse';
+          verified=!!proof[date]||src==='nse'||src==='archive';
           batch=kit.parse(rows,date);
         }
         if(date!==base&&[...batch.values()].filter(v=>Number.isFinite(v.prev)&&v.prev>0).length<batch.size*.8)
