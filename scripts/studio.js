@@ -7,11 +7,6 @@
   document.body.classList.add('desk');
   const header=query('header');
   header.insertAdjacentHTML('afterbegin',`<div class="x-brand"><svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#14765e"/><path d="M7 23V14M13 26V10M19 20V13M25 16V5" stroke="#b0f8d6" stroke-width="1.5"/><path d="M7 21V16M13 22V12M19 18V15M25 13V7" stroke="white" stroke-width="3.6"/></svg><span>Breakout <b>Charts</b></span></div><nav id="deskNav" aria-label="Workspace"><button data-view="scan">Scan</button><button data-view="research">Research</button><button data-view="plan">Trade Plan</button><button id="backtest">Backtest</button></nav>`);
-  const util=query('#utilityMenu .utilityItems');
-  // Keep the chart header compact on every screen.
-  for(const id of ['sectorBtn','importBtn'])util.prepend($(id));
-  const moveFii=()=>{if($('fiiOpen')&&!util.contains($('fiiOpen')))util.prepend($('fiiOpen'))};
-  window.addEventListener('load',moveFii,{once:true});moveFii();
   $('mode').title='Data mode · open Market breadth for coverage';
   const radar=query('.radarControls'),tune=document.createElement('details');
   tune.id='xFilters';tune.innerHTML='<summary>Filters &amp; sorting</summary>';

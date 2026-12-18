@@ -82,13 +82,35 @@ smoke = r"""
  }
  try{
    await until(()=>typeof storageReady!=='undefined'&&storageReady,'Price storage unavailable');
+   await until(()=>$('fiiOpen')&&$('quickTour'),'Menu or tour failed to load');
    if(location.hash==='#prices'){
+     check($('quickTour').hidden,'Tour covered saved prices');
      check(mode==='actual'&&metadata.latest===Swing.expected()&&actual.SIM0.length===3&&actual.SIM1049.length===3,'Price blocks lost after reload');
      await send('PASS '+innerWidth);return;
    }
    check(mode==='demo'&&selected.startsWith('DEMO-'),'Missing demo');
    check(document.querySelectorAll('#swScans button').length===6,'Missing presets');
+   if(!location.hash){
+     const guide=$('quickTour'),before=selected;
+     check(!guide.hidden&&includes('tourCount','1 of 3'),'No first visit tour');
+     check($('utilityMenu').querySelectorAll('.utilityItems button').length===4,'Unexpected tools');
+     check(!['importBtn','demoBtn','masterBtn','intelBtn','importDialog'].some(id=>$(id)),'Manual data controls returned');
+     check(!localStorage.getItem('eod-personal-consent-v2'),'Tour enabled prices without consent');
+     click('tourNext');check(includes('tourCount','2 of 3')&&document.querySelector('.charthead.tourHighlight'),'Chart tour');
+     click('tourNext');check(includes('tourCount','3 of 3')&&document.querySelector('.researchTabs.tourHighlight'),'Research tour');
+     check(guide.getBoundingClientRect().right<=innerWidth+1&&guide.scrollWidth<=guide.clientWidth+1,'Tour overflow');
+     click('tourBack');click('tourSkip');
+     check(guide.hidden&&selected===before&&mode==='demo'&&!document.querySelector('.tourHighlight'),'Tour changed stock');
+     click('tourOpen');check(!guide.hidden,'Tour replay unavailable');
+     $('syncEod').disabled=true;$('syncInfo').textContent='Checking fixture…';
+     await until(()=>$('tourSync').disabled&&includes('tourStatus','Checking fixture'),'Missing progress');
+     click('tourSkip');$('syncEod').disabled=false;$('syncInfo').textContent='';
+     check(guide.hidden,'Skip while syncing failed');
+     click('healthOpen');check(includes('tapeContent','Industry labels'),'Health link');click('tapeClose');
+     click('dataBtn');check($('recovery').contains($('rebuildHistory'))&&!$('recovery').open,'Unprotected rebuild');click('closeData');
+   }
    if(location.hash==='#reload'){
+     check($('quickTour').hidden,'Skip preference lost');
      click('swGoPlan');
      check($('sp-capital').value==='100000'&&$('star').textContent==='★','Plans or watchlist lost');
      check(document.documentElement.dataset.theme==='dark','Theme lost');
@@ -114,7 +136,9 @@ smoke = r"""
        if(uri.includes('/prasoonvj-del/concalls/'))return new Response('# Example Q4 FY26\n*Filed on BSE 2026-05-22*\n### Risks & concerns flagged\n- Synthetic feed risk item about logistics');
        if(!uri.includes('NSE-fundamentals-desk/'))return null;
        const x='https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_TEST.html';
-       if(uri.endsWith('/index.json'))return Response.json({holdings_qe:['2026-09-30']});
+       if(uri.endsWith('/index.json'))return Response.json({holdings_qe:['2026-09-30','2026-06-30']});
+       if(uri.endsWith('/holdings/2026-06-30.json'))return Response.json({qe:'2026-06-30',rows:{
+         DIVISLAB:{sym:'DIVISLAB',qe:'2026-06-30',filed:'09-JUL-2026',xbrl:x,fii:10,dii:32,promoter:40,public:60}}});
        if(uri.endsWith('/holdings/2026-09-30.json'))return Response.json({qe:'2026-09-30',rows:{
          DIVISLAB:{sym:'DIVISLAB',qe:'2026-09-30',filed:'09-OCT-2026',xbrl:x,fii:12.37,dii:31,promoter:40,public:60}}});
        if(uri.endsWith('/fund/D.json'))return Response.json({DIVISLAB:{
@@ -150,10 +174,18 @@ smoke = r"""
        }
        return originalFetch(url,opts);
      };
+     click('tourOpen');check(!$('quickTour').hidden,'Tour unavailable before first sync');
      actual={TEST:demo[selected].map(row=>[...row])};
      actual.TEST.at(-1)[0]='2020-01-01';
      setMode('actual');
      await until(()=>window.autoResearch.sector('TEST')==='Test industry','Auto sector missing');
+     check($('quickTour').hidden&&metrics[0].industry==='Test industry','Tour or sector mapping failed after prices');
+     click('fiiOpen');
+     await until(()=>includes('fiiDialog','DIVISLAB'),'Automatic ownership missing');
+     check(includes('fiiDialog','+2.37')&&includes('fiiDialog','-1.00')&&!$('fiiDialog').querySelector('[type=file]'),'Quarter comparison');
+     $('fiiDialog').close();
+     click('tourOpen');check(mode==='actual'&&$('tourSync').hidden,'Tour switched to sample prices');
+     click('tourSkip');
      const targetPanel=document.createElement('div');
      await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Call or meeting notice')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
@@ -376,7 +408,8 @@ site = pathlib.Path(sys.argv[1]).read_text(encoding='utf8')
 worker = site[site.index('function workerMain(){'):site.index('async function sync(manual=false,rebuild=false)')]
 smoke = smoke.replace('/* ACTUAL_WORKER */',worker)
 site = site.replace("indexedDB.open('breakouts-eod-v1',1)", "indexedDB.open('fixture-'+location.pathname,1)")
-site = site.replace('</body></html>',smoke+'</body></html>').encode()
+module = pathlib.Path(__file__).with_name('fii_flows.js').read_text(encoding='utf8')
+site = site.replace('</body></html>', '<script>'+module+'</script>'+smoke+'</body></html>').encode()
 
 class Page(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):

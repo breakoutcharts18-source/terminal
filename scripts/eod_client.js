@@ -32,9 +32,8 @@ async function sync(manual=false){
 }
 button.onclick=()=>sync(true);$('scanBtn').hidden=true;
 const dataDialogHandler=$('dataBtn').onclick;$('dataBtn').onclick=()=>{dataDialogHandler();if(mode==='actual'&&remoteSnapshot)$('dataDetails').textContent='Source: '+remoteSnapshot.source+' · Trading date: '+remoteSnapshot.latest+' · '+remoteSnapshot.count+' symbols · '+(remoteSnapshot.adjusted?'Provider-declared adjusted':'Unadjusted: verify corporate actions')+' · Server radar; charts downloaded individually. Existing local price history remains separate.';};
-const importHandler=$('importBtn').onclick;$('importBtn').onclick=()=>{if(remoteSnapshot&&!confirm('Switch to local price import? Server radar can be restored using Sync.'))return;if(remoteSnapshot){remoteSnapshot=null;remoteCharts=Object.create(null);setMode('actual');}importHandler();};
 const backupHandler=$('backupData').onclick;$('backupData').onclick=()=>{if(remoteSnapshot&&!confirm('Export the separate locally imported history, not the server dataset?'))return;backupHandler();};
-const clearHandler=$('clearActual').onclick;$('clearActual').onclick=()=>{if(remoteSnapshot){notice('Switch to local import mode before clearing local history.');return;}clearHandler();};
+const clearHandler=$('clearActual').onclick;$('clearActual').onclick=()=>{if(remoteSnapshot){notice('Local history is protected while using server prices.');return;}clearHandler();};
 const auto=()=>{if(!storageReady||document.hidden||busy||document.querySelector('dialog[open]'))return;if(Date.now()-lastAttempt>=30*60*1000)sync(false)};
 let attempts=0;const start=()=>{if(!storageReady&&attempts++<30){setTimeout(start,500);return;}const j=stored();if(j&&(!localLatest()||j.latest>=localLatest()))activate(j);else if(localLatest())status((metadata.source||'Local import')+' · '+localLatest());auto();};setTimeout(start,1000);
 window.addEventListener('focus',auto);document.addEventListener('visibilitychange',auto);setInterval(auto,30*60*1000);

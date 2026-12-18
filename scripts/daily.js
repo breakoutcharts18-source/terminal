@@ -62,7 +62,7 @@ function dailyKit(){
       if(raw&&[1,2,3,4].every(j=>near(old[j],raw[j])))matched++;
       else issues[symbol]='Archive anchor does not match the raw session '+base;
     }
-    if(!matched||matched<n*.8)throw Error('Legacy history does not match cash prices. Use Data & tools → Rebuild history.');
+    if(!matched||matched<n*.8)throw Error('Legacy history does not match cash prices. Use Tools → Backup & storage → Recovery → Rebuild history.');
   }
   function append(out,base,batch,issues){
     const previous=Object.keys(out).filter(s=>out[s].at(-1)?.[0]===base);
@@ -252,7 +252,7 @@ async function updatePersonal({base,workerMain,status,manual,rebuild=false}){
     return;
   }
   const floor=new Date(Date.parse(target)-366*86400000).toISOString().slice(0,10);
-  if(reuse&&base<floor)throw Error('Use Data & tools → Rebuild history to refresh this older cache.');
+  if(reuse&&base<floor)throw Error('Use Tools → Backup & storage → Recovery → Rebuild history to refresh this older cache.');
   const first=new Date(target);first.setUTCDate(1);first.setUTCMonth(first.getUTCMonth()-1);first.setUTCDate(0);
   const year=first.getUTCFullYear(),years=[year-1,year];
   const jobs=kit.days(reuse?base:floor,target,Swing.session);

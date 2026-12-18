@@ -2,6 +2,7 @@
 // A whole-market fundamentals filter warms the remaining groups in pairs.
 const reports=(()=>{
   const kit=filingData(),base='https://raw.githubusercontent.com/vs916491-maker/NSE-fundamentals-desk/main/site/data/';
+  const quarters=new Map();
   const memo=new Map(),owners=new Map(),profiles=new Map(),updates=new Map();
   const now=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
   const exportQuarters=new Map([...qRecords].filter(([,q])=>q.mc));
@@ -105,6 +106,27 @@ const reports=(()=>{
     if(dates[1]&&Array.from(owners.values()).filter(r=>r.qe===latest).length<3000)
       await read('holdings/'+dates[1],force);
   }
+  // Compare the filings themselves. Never infer last quarter from a rounded
+  // delta, or join the current filings to an unrelated historical export.
+  async function comparison(){
+    const dates=await read('index');
+    if(dates.length!==2)return null;
+    const keys=dates.map(q=>'holdings/'+q);
+    await Promise.all(keys.map(k=>read(k)));
+    const h=Object.create(null);
+    let saved=!updates.get('index')||keys.some(k=>!updates.get(k)),checked=now();
+    for(const qe of dates){
+      const bucket=quarters.get(qe);
+      if(!bucket)return null;
+      for(const [sym,v] of bucket){
+        if(!v.values.fii)continue;
+        (h[sym]??=[]).push([qe,null,v.values.fii[0],v.values.dii?.[0]??null,v.url]);
+        saved||=v.saved;
+        if(v.checked<checked)checked=v.checked;
+      }
+    }
+    return {h,dates,saved,checked};
+  }
   function load(s,kind,force=false){
     return read(kind+'/'+kit.shard(s),force);
   }
@@ -135,6 +157,6 @@ const reports=(()=>{
     return [Array.from(qRecords.values()).filter(q=>q.automatic).length,owners.size,profiles.size,
       [...updates.values()].filter(d=>!d).length];
   }
-  return {load,ownership,price,coverage,diagnostics,owners,profiles,exportQuarters,runScan};
+  return {load,ownership,comparison,price,coverage,diagnostics,owners,profiles,exportQuarters,runScan};
 })();
-window.filingDesk={diagnostics:reports.diagnostics,scan:()=>reports.runScan(true)};
+window.filingDesk={comparison:reports.comparison,diagnostics:reports.diagnostics,scan:()=>reports.runScan(true)};

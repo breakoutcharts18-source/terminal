@@ -97,7 +97,8 @@ const Lab=(()=>{
   function decorate(rows,series,isDemo,remote){
     const benchmark=series.NIFTY500??series['NIFTY 500'];
     const pool=rows.filter(x=>!x.excluded&&!x.unverifiedBridge&&x.n>=64&&series[x.symbol]);
-    if(!isDemo&&custom){label='Nifty 500 · CSV';reference=custom}
+    const session=pool.reduce((day,x)=>x.date>day?x.date:day,'');
+    if(!isDemo&&custom&&custom.has(session)){label='Nifty 500 · saved CSV';reference=custom}
     else if(!isDemo&&benchmark?.length){label='Nifty 500';reference=new Map(benchmark.map(r=>[r[0],r[4]]))}
     else{
       label=isDemo?'Demo basket':'Loaded basket';
@@ -156,6 +157,6 @@ const Lab=(()=>{
       <path d="${path} L${w} ${y(0)} L0 ${y(0)} Z" fill="currentColor" opacity=".08"/>
       <path d="${path}" stroke="currentColor" fill="none" vector-effect="non-scaling-stroke" stroke-width="2"/></svg>`;
   }
-  return {fold,average,signals,extra,rules,run,curve,composite,setBenchmark,decorate,get reference(){return reference},get label(){return label}};
+  return {fold,average,signals,extra,rules,run,curve,composite,setBenchmark,decorate,get hasCustom(){return !!custom},get reference(){return reference},get label(){return label}};
 })();
 if(typeof module!=='undefined')module.exports=Lab;

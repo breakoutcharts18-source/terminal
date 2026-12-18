@@ -63,26 +63,13 @@ const ChartDesk=(()=>{
     <p id="xError" role="status"></p><button class="sw-primary" id="xApply">Apply studies</button>
     <h3>Relative strength benchmark</h3>
     <p>Using ${esc(Lab.label)}. The default basket equally weights matched daily returns in your loaded universe, excluding changes over 35%. It can have survivor bias. The RS line is the price ratio rebased to 100 at the first visible match.</p>
-    <label>Import Nifty 500 closes · Date and Close CSV<input type="file" id="xBenchmark" accept=".csv"></label>
-    <div class="sw-row"><button id="xClearBench">Use default</button><em id="xBenchNote"></em></div>`);
+    <p>The benchmark refreshes with your prices. When available, the loaded Nifty 500 series replaces the basket.</p>
+    <button id="xClearBench" ${Lab.hasCustom?'':'hidden'}>Switch from saved CSV to automatic</button>`);
     $('xApply').onclick=()=>{
       const lens=cfg.lens.map((_,i)=>+$('xLength'+i).value);
       if(lens.some(n=>!Number.isInteger(n)||n<2||n>500)){$('xError').textContent='Use periods from 2 to 500.';return}
       Object.assign(cfg,{lens,ma:$('xType').value,shade:$('x-shade').checked,volume:$('x-volume').checked});
       monochrome=cfg.mono=$('x-mono').checked;persist();dialog.close();draw();
-    };
-    $('xBenchmark').onchange=async e=>{
-      try{
-        const file=e.target.files[0];if(!file)return;
-        const table=csvRows((await file.text()).replace(/^\uFEFF/,''));
-        const head=table.shift().map(h=>h.trim().toLowerCase().replace(/[^a-z]/g,''));
-        const di=head.findIndex(v=>['date','indexdate','historicaldate'].includes(v)),ci=head.findIndex(v=>['close','closingindexvalue','closingprice','indexclose'].includes(v));
-        if(di<0||ci<0)throw Error('Date and Close columns are required.');
-        const pairs=table.map(r=>[normDate(r[di]),Number(String(r[ci]).replaceAll(',',''))]);
-        Lab.setBenchmark(pairs);
-        localStorage.setItem('breakouts-index-500',JSON.stringify(pairs));cfg.rs=true;persist();scan();paintControls();draw();
-        $('xBenchNote').textContent=pairs.length+' sessions saved. Applies to real data.';
-      }catch(e){$('xBenchNote').textContent=e.message}
     };
     $('xClearBench').onclick=()=>{Lab.setBenchmark(null);localStorage.removeItem('breakouts-index-500');scan();draw();dialog.close()};
   }
@@ -329,7 +316,7 @@ const ChartDesk=(()=>{
         plot(ratio,ry,palette[2],1.6);
         const value=ratio[at]?fmt(100*ratio[at]/good[0],1):'—';
         label('RS  /  '+Lab.label+'    '+value,l+2,t+11,palette[2],'left',11,600);
-      }else label('No matching benchmark · Studies → Import',l+2,t+13,muted,'left',10.5);
+      }else label('No matching benchmark for these dates',l+2,t+13,muted,'left',10.5);
     }
     if(pointed){
       line(x(at),top,x(at),baseY,muted,1,[3,4]);

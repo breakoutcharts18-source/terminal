@@ -44,7 +44,7 @@
     if(!filtered.length)select('');
     explain();
   };
-  for(const id of ['clearPreset','leaderPreset','prePreset','actualBtn','demoBtn','setup']){
+  for(const id of ['clearPreset','leaderPreset','prePreset','setup']){
     $(id).addEventListener(id==='setup'?'change':'click',explain);
   }
   function market(){
@@ -53,7 +53,7 @@
     stale=mode==='actual'&&!!eodFreshness(latest);
     view=Swing.breadth(metrics,latest);
     const {today:t,stats,held,cross}=view;
-    const state=mode==='demo'?'Demo only':!latest?'No prices':stale?'Stale data':view.state;
+    const state=mode==='demo'?'Sample only':!latest?'No prices':stale?'Stale data':view.state;
     const tiles=[
       ['Market breadth ↗',state],
       [esc(source)+' · EOD',esc(latest)||'—'],
@@ -75,8 +75,8 @@
   function breadthDialog(){
     const {history,stats,groups,eligible,held,cross,state}=view;
     const heading=mode==='demo'?'Synthetic example':stale?'Current breadth paused':state;
-    const note=mode==='demo'?'Use My data or Sync to review the market.':stale?
-      esc(eodFreshness(latest))+' · Check Sync or import valid EOD data.':
+    const note=mode==='demo'?'Choose Sync to load end-of-day prices.':stale?
+      esc(eodFreshness(latest))+' · Choose Sync to check for newer prices.':
       '5-session change in percentage points for SMA 20 and SMA 50. '+(state==='Limited sample'?'Too few eligible histories to classify the market.':'');
     show('Market breadth',`
       <div class="sw-row sw-between"><span class="sw-kicker">${esc(source)} · ${esc(latest)||'No prices'}</span><em>${eligible} eligible / ${metrics.length} loaded · ${rankUniverse} RS ranked</em></div>

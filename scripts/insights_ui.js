@@ -22,6 +22,7 @@
   app.addEventListener('click',e=>{
     const t=e.target.closest('button');if(!t)return;
     if(t.id==='tapeClose'){stop();app.close();return}
+    if(t.id==='industryTable'){app.close();$('sectorBtn').click();return}
     if(t.dataset.inspect&&Object.hasOwn(data,t.dataset.inspect)){
       const sym=t.dataset.inspect;app.close();$('allTab').click();$('clearPreset').click();select(sym);window.studio.view('scan');
     }
@@ -39,7 +40,7 @@
     const featured=rising.find(g=>g.rising)||a.find(g=>g.rising);
     const hero=featured?`<div class="sw-call"><div class="sw-kicker">Emerging leader · ${esc(featured.name)}</div>
       <b>${badge(featured.rising.s)}</b> · RS ${featured.rising.rs} (${signed(featured.rising.delta,' ranks',0)}) · 5 sessions ${signed(featured.rising.week)}</div>`:'';
-    return `<div class="sw-row sw-between"><b>Industry momentum</b><em>${model.mapped} of ${model.eligible} liquid stocks mapped · ${a.length} groups</em></div>
+    return `<div class="sw-row sw-between"><b>Industry momentum</b><button id="industryTable">Industry table</button><em>${model.mapped} of ${model.eligible} liquid stocks mapped · ${a.length} groups</em></div>
       ${hero}
       ${table(['Group','Rank change','5D','21D','vs universe','Above 50D','Leaders · RS','Rising · Δ RS'],a.map(g=>[
         `<b>${g.rank}　${esc(g.name)}</b> <em>${g.n}</em>`,signed(g.move,'',0),signed(g.week),signed(g.month),signed(g.excess,' pp'),

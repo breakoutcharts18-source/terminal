@@ -76,4 +76,55 @@ def install(html,remote):
     shared=engine[engine.index('function triggers('):engine.index('function bucket(')]
     forward=read('forward_matches.js').replace('/* ENTRY MATH */',shared)+'\n'+read('forward_view.js')
     swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+forward)+'</script></body></html>')
+    # The legacy single-file template is shared with the feed builders. Strip
+    # the retired market import screens in both deployed browser variants.
+    section('<summary aria-label="Data and tools">','</div></header>',"""<summary aria-label="Tools">Tools <span aria-hidden="true">⌄</span></summary>
+      <div class="utilityItems">
+        <button id="healthOpen">Data health</button><button id="dataBtn">Backup &amp; storage</button>
+        <button id="tourOpen">Quick tour</button>
+      </div></details><button hidden id="nseDiag-open" type="button">NSE feed diagnostics</button>""")
+    swap('<button id="sectorBtn">Industries</button>','<button hidden id="sectorBtn">Industries</button>')
+    swap("$('importBtn').before(button);","$('utilityMenu').after(button);")
+    section('<dialog id="importDialog">','<dialog id="dataDialog">','')
+    section('<dialog id="earnDialog">','<script type="application/json" id="mcapitalData">','')
+    section('async function doImport(){','function setMode(m){','')
+    section("$('editEarnings').onclick=", "$('dataBtn').onclick=", '')
+    section('const masterDialog=document.createElement(', 'const sectorDialog=document.createElement(', '')
+    section('const intelDialog=document.createElement(', 'renderIntel();\n\n/* v0.7:', '')
+    section("const imp=e('button','Import earnings JSON')","let tab='finance',", '')
+    section('imp.onclick=()=>{const sym=selected;', "const old=renderStock;renderStock=", '')
+    swap('<button id="editEarnings" style="margin-top:9px">Edit earnings records</button>', '')
+    swap('<div id="importMount"></div>','')
+    swap("['clearPreset','actualBtn','demoBtn']","['clearPreset']")
+    swap("$('referenceRefresh').onclick=()=>refreshSectorReference(true);","")
+    html=html.replace('masterStatus();','')
+    if remote:
+        swap('x.industry=manual.industry||ref.sector','x.industry=manual.industry||window.autoResearch?.sector(sym)||ref.sector')
+        swap('||!!ref.sector&&!x.excluded','||!!x.industry&&!x.excluded')
+    swap('industry:manual.industry||ref.sector', 'industry:manual.industry||window.autoResearch?.sector(symbol)||ref.sector')
+    swap("||!!ref.sector&&!excluded","||!!info.industry&&!excluded")
+    swap('Mapping unavailable; retry or import an official CSV','Secondary sector reference unavailable')
+    swap('No sector mapping yet. Use Data & tools → Universe data.','Waiting for automatic sector coverage.')
+    swap('Use Data & tools → Universe data to refresh classifications.','Sector labels refresh automatically where available.')
+    swap('Import price history','Sync to load prices')
+    swap('No imported prices yet. Use Import EOD.','Choose Sync to load prices.')
+    swap('No verified quarterly data imported. Add figures and source links; no invented financials.','No local records. Check Financials for automatic coverage.')
+    swap('Import a research pack or open the filings.','Check the original filings.')
+    swap('Reporting basis will appear after import.','Reporting basis unavailable.')
+    swap('Data & methodology','Backup &amp; storage')
+    swap('Clear imported prices','Clear saved prices')
+    swap('Clear all imported prices in this browser?', 'Clear saved prices in this browser?')
+    swap('Imported symbols:', 'Saved symbols:')
+    swap('eligible imported stocks','eligible stocks')
+    swap("notice(storeError)}})();", "notice(storeError)}finally{window.dispatchEvent(new Event('prices-ready'))}})();")
+    swap("beforeReferenceMode(m);if(m==='actual')refreshSectorReference()",
+         "beforeReferenceMode(m);if(m==='actual'){window.dispatchEvent(new Event('prices-active'));refreshSectorReference()}")
+    html=html.replace('DEMO · SYNTHETIC','SAMPLE PRICES')
+    swap('Demo prices and symbols are synthetic. Click Sync to load real EOD prices.',
+         'Sample stocks and prices · Choose Sync to load end-of-day data.')
+    if not remote:
+        swap("['runImport','clearActual','importBtn','actualBtn','demoBtn','scanBtn']", "['clearActual','scanBtn']")
+        swap('See Data & tools → EOD data terms.', 'See Tools → Backup & storage → EOD data terms.')
+    swap('</head>', '<style>'+read('onboarding.css')+'</style></head>')
+    swap('</body></html>', '<script>'+read('onboarding.js')+'</script></body></html>')
     return html

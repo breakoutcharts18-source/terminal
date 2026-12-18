@@ -22,44 +22,100 @@ function bounds(date){const [y,m,d]=date.split('-').map(Number),prefix=date.slic
 function deals(rows,from,to){const map=new Map();for(const r of rows){if(r.date<from||r.date>to)continue;const x=map.get(r.symbol)||{symbol:r.symbol,name:r.name,buy:0,sell:0,days:new Set(),investors:new Set(),records:[]};x[r.side]+=r.valueCr;x.days.add(r.date);x.investors.add(r.investor);x.records.push(r);map.set(r.symbol,x)}return [...map.values()].map(x=>({...x,net:Math.round((x.buy-x.sell)*100)/100}))}
 if(typeof module!=='undefined'&&module.exports){module.exports={ownership,mergeDeals,deals,bounds,shift};return}
 const init=()=>{
-const header=document.querySelector('header .toolbar');if(!header||document.getElementById('fiiOpen'))return;
+const header=document.querySelector('#utilityMenu .utilityItems');if(!header||document.getElementById('fiiOpen'))return;
 const el=(tag,txt,cls)=>{const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x};
 const style=el('style');style.textContent='#fiiDialog{width:min(1100px,calc(100% - 20px));max-width:1100px;max-height:90dvh;padding:18px;background:var(--bg);color:var(--ink);border:1px solid var(--line);overflow:auto}#fiiDialog .fiiControls{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:12px 0}#fiiDialog .fiiHead{display:flex;align-items:center;justify-content:space-between;gap:8px}#fiiDialog h2{margin:0}#fiiDialog .fiiScroll{overflow:auto;max-height:55dvh}#fiiDialog table{white-space:nowrap;font-variant-numeric:tabular-nums}#fiiDialog th{position:sticky;top:0;background:var(--bg);z-index:1}#fiiDialog td:first-child{white-space:normal;min-width:140px}#fiiDialog .fiiNote{font-size:12px;color:var(--muted);line-height:1.5}#fiiDialog .fiiPos{color:var(--green);font-weight:650}#fiiDialog .fiiNeg{color:var(--red);font-weight:650}#fiiDialog input,#fiiDialog select,#fiiDialog button{background:var(--bg);color:var(--ink);border-color:var(--line)}#fiiDialog button[aria-pressed=true]{border-color:var(--green);color:var(--green);font-weight:700}#fiiDialog a{color:var(--green)}#fiiDialog .fiiDetail{margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:6px;overflow:auto}';document.head.append(style);
-const open=el('button','FII Flows');open.id='fiiOpen';open.type='button';header.append(open);
-const d=el('dialog');d.id='fiiDialog';d.setAttribute('aria-label','Institutional flows');document.body.append(d);
-const top=el('div',undefined,'fiiHead'),close=el('button','Close');top.append(el('h2','Institutional flows'),close);close.onclick=()=>d.close();d.append(top);
-const tabs=el('div',undefined,'fiiControls'),qtab=el('button','Quarterly ownership'),ftab=el('button','Fortnightly deals');tabs.append(qtab,ftab);d.append(tabs);
-const controls=el('div',undefined,'fiiControls'),note=el('p',undefined,'fiiNote'),status=el('p',undefined,'fiiNote'),scroll=el('div',undefined,'fiiScroll'),detail=el('div',undefined,'fiiDetail'),foot=el('p',undefined,'fiiNote');detail.hidden=true;d.append(controls,note,status,scroll,detail,foot);
-const src=el('a','MCapital');src.href='https://mcapital.in/money-map';src.target='_blank';src.rel='noopener noreferrer';foot.append('Source: ',src,' · Research / education. Verify against original filings.');
-const makeSelect=(label,opts)=>{const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of opts){const o=el('option',t);o.value=v;s.append(o)}return s};
-const search=el('input');search.placeholder='Search stock';search.setAttribute('aria-label','Search stock');const side=makeSelect('Direction',[['up','Increases / net buys'],['down','Decreases / net sells'],['all','All']]);const periods=makeSelect('Quarter',[]),span=makeSelect('Quarter comparison',[['1','1 quarter'],['2','2 quarters'],['4','4 quarters']]),both=makeSelect('Ownership filter',[['all','Any FII change'],['both','FII + DII increase'],['2','2+ rising quarters'],['3','3+ rising quarters'],['4','4+ rising quarters']]);
-const half=el('input');half.type='date';half.setAttribute('aria-label','Choose any date within fortnight');const upload=el('input');upload.type='file';upload.accept='.json,application/json';upload.hidden=true;const importBtn=el('button','Import deal JSON'),template=el('button','JSON format'),sourceLink=el('a','MCapital deals');sourceLink.href='https://mcapital.in/deals';sourceLink.target='_blank';sourceLink.rel='noopener noreferrer';const more=el('button','Show more');
-let tab='q',limit=100,rows=[],local=[],seed=[],loaded=false,loadMessage='',importMessage='';
-const key='breakouts-fii-deals-v1';try{local=mergeDeals(JSON.parse(localStorage.getItem(key)||'[]'))}catch{}
-const bridge=document.getElementById('fiiOwnershipData');
-let snapshot={};try{snapshot=JSON.parse(bridge?.textContent||'{}')}catch{}
-const h=snapshot.h||{},m=snapshot.m||{},sourceDate=snapshot.date||'unavailable';
-const available=[...new Set(Object.values(h).flatMap(a=>a.map(r=>r[0]).filter(quarter)))].sort().reverse();
-for(const p of available){const o=el('option',p);o.value=p;periods.append(o)}
-const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});half.value=/^\d{4}-\d{2}-\d{2}$/.test(today)?today:new Date().toISOString().slice(0,10);
+const open=el('button','FII & DII ownership');open.id='fiiOpen';open.type='button';header.prepend(open);
+const d=el('dialog');d.id='fiiDialog';d.setAttribute('aria-label','Quarterly institutional ownership');document.body.append(d);
+const top=el('div',undefined,'fiiHead'),close=el('button','Close');
+top.append(el('h2','Quarterly ownership'),close);close.onclick=()=>d.close();
+const controls=el('div',undefined,'fiiControls'),note=el('p',undefined,'fiiNote'),status=el('p',undefined,'fiiNote');
+const scroll=el('div',undefined,'fiiScroll'),detail=el('div',undefined,'fiiDetail'),more=el('button','Show more');
+status.setAttribute('role','status');detail.hidden=true;
+d.append(top,note,controls,status,scroll,detail);
+const search=el('input');search.placeholder='Search stock';search.setAttribute('aria-label','Search stock');
+const side=el('select');side.setAttribute('aria-label','Ownership change');
+for(const [key,text] of [['up','FII increased'],['both','FII and DII increased'],['down','FII decreased'],['all','All stocks']])side.add(new Option(text,key));
+controls.append(side,search);
+let snapshot={},limit=100,rows=[],request=0;
+try{snapshot=JSON.parse(document.getElementById('fiiOwnershipData')?.textContent||'{}')}catch{}
+const names=snapshot.m||{};
 const number=(n,d=2)=>n===null||n===undefined?'—':n.toLocaleString('en-IN',{maximumFractionDigits:d,minimumFractionDigits:d});
 const signed=n=>n===null?'—':(n>0?'+':'')+number(n);
 function table(headers,records){const t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');for(const x of headers)tr.append(el('th',x));head.append(tr);for(const r of records){const tr=el('tr');for(const x of r){const td=el('td');if(x instanceof Node)td.append(x);else td.textContent=x;tr.append(td)}body.append(tr)}t.append(head,body);return t}
 function colored(v,suffix=''){return el('span',signed(v)+suffix,v>0?'fiiPos':v<0?'fiiNeg':'')}
 function stock(r){const box=el('div'),b=el('button',r.symbol);b.title='Show '+r.symbol+' details';b.onclick=()=>showDetail(r);box.append(b,el('div',r.name,'fiiNote'));return box}
-function showDetail(r){detail.hidden=false;detail.replaceChildren(el('b',r.symbol+' · '+r.name));if(tab==='q'){detail.append(table(['Quarter','FII %','DII %'],r.history.map(x=>[x[0],valid(x[2])?number(x[2]):'—',valid(x[3])?number(x[3]):'—'])))}else{detail.append(table(['Date','Investor','Side','₹ cr','Exchange'],r.records.map(x=>[x.date,x.investor,x.side,number(x.valueCr),x.exchange])))}if(typeof metrics!=='undefined'&&typeof mode!=='undefined'&&mode==='actual'&&metrics.some(x=>x.symbol===r.symbol)&&typeof select==='function'){const b=el('button','Open terminal chart');b.onclick=()=>{d.close();select(r.symbol);document.querySelector('.workspace')?.setAttribute('data-mobile','chart')};detail.prepend(b)}detail.scrollIntoView({block:'nearest'})}
-function render(){detail.hidden=true;scroll.replaceChildren();more.remove();qtab.setAttribute('aria-pressed',String(tab==='q'));ftab.setAttribute('aria-pressed',String(tab==='f'));const q=search.value.trim().toLowerCase();let data,headers,makeRow;
- if(tab==='q'){data=periods.value?ownership(h,m,periods.value,+span.value):[];const covered=data.length;note.textContent='Exact quarter ends only; missing periods excluded. Changes are percentage points, not cash inflows. Source export: '+sourceDate+'.';data=data.filter(x=>both.value==='all'||(both.value==='both'?x.change>0&&x.dii>0:x.streak>=+both.value));headers=['Stock','Previous FII %','Current FII %','FII Δ (pp)','DII Δ (pp)','Rising quarters'];makeRow=r=>[stock(r),number(r.previous),number(r.current),colored(r.change),colored(r.dii),String(r.streak)];status.textContent=covered.toLocaleString('en-IN')+' stocks with comparable data for '+periods.value+' vs '+(periods.value?shift(periods.value,+span.value):'—')+'.';}
- else{if(!iso(half.value)){status.textContent='Select a valid date.';return}const [from,to]=bounds(half.value);const all=mergeDeals(seed,local);const eligible=all.filter(x=>x.date>=from&&x.date<=to);data=deals(all,from,to);headers=['Stock','Buy ₹ cr','Sell ₹ cr','Net ₹ cr','Deal dates','Foreign investors'];makeRow=r=>[stock(r),number(r.buy),number(r.sell),colored(r.net),String(r.days.size),String(r.investors.size)];note.textContent='Disclosed, explicitly classified foreign-institution deals only. Matched transfers and unclassified deals are excluded; this is NOT total FII inflow. Coverage is partial; missing days are unknown.';status.textContent=from+' to '+to+' · '+eligible.length+' available records on '+new Set(eligible.map(x=>x.date)).size+' dates. '+loadMessage+' '+importMessage;}
- const value=r=>tab==='q'?r.change:r.net;rows=data.filter(r=>(!q||(r.symbol+' '+r.name).toLowerCase().includes(q))&&(side.value==='all'||(side.value==='up'?value(r)>0:value(r)<0))).sort((a,b)=>side.value==='down'?value(a)-value(b):value(b)-value(a));status.textContent+=' '+rows.length+' matching stocks.';
- if(rows.length){scroll.append(table(headers,rows.slice(0,limit).map(makeRow)));if(rows.length>limit){more.textContent='Show more ('+Math.min(limit,rows.length)+' / '+rows.length+')';scroll.after(more)}}else scroll.append(el('p','No matching records. Check data coverage and filters.','fiiNote'));
+function source(label,url){
+  const a=el('a',label+' ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;
 }
-function setTab(t){tab=t;limit=100;search.value='';side.value='up';controls.replaceChildren(...(t==='q'?[periods,span,both,side,search]:[half,side,search,importBtn,upload,template,sourceLink]));src.href=t==='q'?'https://mcapital.in/money-map':'https://mcapital.in/deals';render()}
-qtab.onclick=()=>setTab('q');ftab.onclick=()=>setTab('f');for(const x of [periods,span,both,side,half])x.onchange=()=>{limit=100;render()};search.oninput=()=>{limit=100;render()};more.onclick=()=>{limit+=100;render()};importBtn.onclick=()=>upload.click();
-template.onclick=()=>{const example={source:'MCapital; manually verified classified deal rows',rows:[{date:'YYYY-MM-DD',symbol:'NSE_OR_BSE_CODE',name:'Company',investor:'Investor name',classification:'Foreign institution',side:'buy',valueCr:1,exchange:'NSE'}]};const url=URL.createObjectURL(new Blob([JSON.stringify(example,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='fii-deals-format.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-upload.onchange=async()=>{try{const file=upload.files[0];if(!file||file.size>5000000)throw Error('Select a JSON file under 5 MB.');const parsed=JSON.parse(await file.text());const input=Array.isArray(parsed)?parsed:parsed.rows;if(!Array.isArray(input)||!input.length||input.some(r=>!clean(r)))throw Error('Invalid rows. Use the JSON format button; classification, date, exchange and value are required.');const next=mergeDeals(local,input);localStorage.setItem(key,JSON.stringify(next));local=next;importMessage='Imported '+input.length+' records; historical local rows retained.';}catch(e){importMessage='Import rejected: '+e.message;}finally{upload.value='';render()}};
-async function load(){if(loaded)return;loaded=true;try{const r=await fetch('./data/fii-deals.json',{cache:'no-cache'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(!Array.isArray(j.rows)||j.rows.some(x=>!clean(x)))throw Error('Invalid data');seed=mergeDeals(j.rows);loadMessage=j.coverage||'Published snapshot.';}catch(e){loadMessage='Published snapshot unavailable; local records retained.';loaded=false}if(tab==='f')render()}
-open.onclick=()=>{if(!d.open){setTab('q');d.showModal();load()}};
+function showDetail(r){
+  detail.hidden=false;
+  detail.replaceChildren(el('b',r.symbol+' · '+r.name),table(['Quarter','FII %','DII %'],r.history.map(x=>[
+    x[4]&&typeof x[4]==='string'&&x[4].startsWith('https://nsearchives.nseindia.com/')?source(x[0],x[4]):x[0],
+    valid(x[2])?number(x[2]):'—',valid(x[3])?number(x[3]):'—'
+  ])));
+  if(mode==='actual'&&metrics.some(x=>x.symbol===r.symbol)){
+    const b=el('button','Open chart');
+    b.onclick=()=>{d.close();select(r.symbol);window.studio.view('scan')};
+    detail.prepend(b);
+  }
+  detail.scrollIntoView({block:'nearest'});
+}
+function render(){
+  detail.hidden=true;scroll.replaceChildren();more.remove();
+  const q=search.value.trim().toLowerCase();
+  const list=rows.filter(r=>(side.value==='all'||(side.value==='down'?r.change<0:r.change>0&&(side.value!=='both'||r.dii>0)))&&
+      (r.symbol+' '+r.name).toLowerCase().includes(q));
+  status.textContent=list.length.toLocaleString('en-IN')+' matches · '+rows.length.toLocaleString('en-IN')+' stocks with both quarters';
+  if(!list.length){scroll.append(el('p','No matching stocks. Check the filter and coverage.','fiiNote'));return}
+  scroll.append(table(['Stock','Prior FII %','Latest FII %','FII Δ (pp)','DII Δ (pp)'],list.slice(0,limit).map(r=>[
+    stock(r),number(r.previous),number(r.current),colored(r.change),r.dii===null?'—':colored(r.dii)
+  ])));
+  if(list.length>limit)scroll.after(more);
+}
+side.onchange=search.oninput=()=>{limit=100;render()};
+more.onclick=()=>{limit+=100;render()};
+async function refresh(){
+  const id=++request;
+  const live=await window.filingDesk.comparison().catch(()=>null);
+  if(id!==request||!d.open)return;
+  let period=live?.dates[0];
+  let next=period?ownership(live.h,names,period,1):[];
+  note.replaceChildren();
+  if(next.length){
+    note.append(source('NSE filings','https://github.com/vs916491-maker/NSE-fundamentals-desk'),
+      (live.saved?' · Includes saved data · checked from ':' · Checked ')+live.checked);
+  }else{
+    const archive=snapshot.h||{};
+    period=Object.values(archive).flatMap(history=>history.map(r=>r[0]).filter(quarter)).sort().at(-1);
+    next=period?ownership(archive,names,period,1):[];
+    if(next.length)note.append('Automatic comparison unavailable · ',source('MCapital archive','https://mcapital.in/money-map'),' · '+snapshot.date);
+  }
+  rows=next.sort((a,b)=>b.change-a.change||a.symbol.localeCompare(b.symbol));
+  controls.hidden=!rows.length;
+  if(!rows.length){
+    scroll.replaceChildren();detail.hidden=true;more.remove();
+    status.textContent='Comparable filings unavailable. Reopen to retry.';return;
+  }
+  note.append(' · '+shift(period,1)+' → '+period+'. Changes are in percentage points (pp). Coverage depends on filings. Cash flows cannot be inferred.');
+  render();
+}
+open.onclick=()=>{
+  if(d.open)return;
+  side.value='up';search.value='';limit=100;
+  controls.hidden=detail.hidden=true;more.remove();scroll.replaceChildren();note.replaceChildren();
+  status.textContent='Checking quarterly filings…';d.showModal();refresh();
+};
+// Do not discard prior local imports. Keep the archive separate from filing data.
+try{
+  const past=mergeDeals(JSON.parse(localStorage.getItem('breakouts-fii-deals-v1')||'[]'));
+  if(past.length){
+    const saved=el('details');saved.append(el('summary','Previously saved deals · local archive'));
+    saved.ontoggle=()=>{if(saved.open&&saved.children.length===1)saved.append(table(['Date','Stock','Investor','Side','₹ cr'],past.map(r=>[r.date,r.symbol,r.investor,r.side,number(r.valueCr)])))};
+    d.append(saved);
+  }
+}catch{}
+setInterval(()=>{if(d.open&&!document.hidden)refresh()},3600000);
 };
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

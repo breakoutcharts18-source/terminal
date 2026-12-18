@@ -29,8 +29,10 @@
   function apply(kind,f){
     feeds[kind]=f;
     if(kind==='industry'&&mode==='actual'&&metrics.length){
-      // A manual mapping has priority. Preserve the original screener's sector filters.
-      window.marketStudies?.market();
+      // Refresh the screener as well as Rotation when the symbol map changes.
+      if(metrics.some(x=>!instrumentMaster[x.symbol]?.industry &&
+          (row('industry',x.symbol)[0]?.name||referenceMaster[x.symbol]?.sector||'')!==x.industry))scan();
+      else window.marketStudies?.market();
     }
   }
   async function loadBatch(kind,version,proof,updated){
@@ -171,7 +173,7 @@
   function health(host){
     const {source,latest}=window.swingUI.session;
     const [results,holders,profiles,errors]=window.filingDesk?.diagnostics()||[0,0,0,0];
-    const state=mode==='demo'?'Demo · enable Sync once for personal EOD prices':Swing.fresh(latest)||'Last completed session loaded';
+    const state=mode==='demo'?'Sample prices · enable Sync once for personal EOD prices':Swing.fresh(latest)||'Last completed session loaded';
     const line=(label,info,when)=>`<div class="dataRow"><b>${esc(label)}</b><span>${esc(info)}</span><small>${esc(when)}</small></div>`;
     host.innerHTML=`<div class="sw-call"><b>${esc(state)}</b><p>${esc(source)} · ${esc(latest||'No date')} · ${metrics.length} histories · ${metrics.filter(x=>x.unverifiedBridge).length} flagged</p></div>
       <div class="sw-row sw-between"><h3>Automatic research</h3><em>${busy?'Refreshing…':checkTime?'Checked '+new Date(checkTime).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Starts in actual mode'}</em></div>
@@ -188,6 +190,10 @@
       ${line('MCapital tables and notes','Dated reference only','Original export dates apply. Excluded from the automatic price studies.')}
       <p>Research checks every 30 minutes while the terminal is visible in actual mode. The source publishes on its own schedule. ${localOnly?'Storage is unavailable. Data may last only for this session.':''}</p>
       <p>Announcements, dates, sectors and pledges use the <a href="https://github.com/SandeepMandhan/ekdost-nse-data" target="_blank" rel="noopener noreferrer">EkDost mirror ↗</a>. Confirm changes against the exchange filings. The scheduled build checks file integrity and never receives browser records.</p>`;
+    const diagnostics=document.createElement('button');
+    diagnostics.textContent='NSE feed diagnostics';
+    diagnostics.onclick=()=>$('nseDiag-open').click();
+    host.append(diagnostics);
   }
   window.autoResearch={panel,health,refresh,get listings(){
     if(!manifest?.checked||stale(manifest.checked)||!manifest.listings)return null;
