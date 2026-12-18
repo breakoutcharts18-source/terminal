@@ -94,8 +94,8 @@ function overview(pool,date,prior){
   return {groups:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.map(r=>r.ref)])),
     prior:new Set(board.list.slice(0,10).map(r=>r.symbol)),matched:matched.length};
 }
-function select(segments,dates){
-  const end=dates.at(-1),start=Math.max(252,dates.findIndex(d=>d>=datesBack(end,365)));
+function select(segments,dates,from){
+  const end=dates.at(-1),start=Math.max(252,dates.findIndex(d=>d>=(from||datesBack(end,365))));
   assert(start>0&&dates.length-start>=100,'Insufficient signal dates');
   const regimes=studyTape(segments,end,false,dates.length-start+22).regimes;
   assert.deepEqual(regimes.map(r=>r.d),dates.slice(start-22));
