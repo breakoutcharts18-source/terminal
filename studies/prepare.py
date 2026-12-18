@@ -28,7 +28,7 @@ def day(value):
 def report(raw):
     # On closed dates certain filenames refer to the last open session.
     # The individual records, including every security date, are checked in prices.cjs.
-    it = csv.reader(io.StringIO(raw.decode('utf-8-sig')), skipinitialspace=True)
+    it = csv.reader(io.StringIO(raw.decode('utf-8-sig'), newline=''), skipinitialspace=True)
     h = [s.strip() for s in next(it)]
     if h[:3] != ['SYMBOL','SERIES','DATE1']:
         raise ValueError('bad schema')
@@ -36,7 +36,7 @@ def report(raw):
 
 
 def benchmark(raw):
-    rows = csv.reader(io.StringIO(raw.decode('utf-8-sig', errors='replace')),skipinitialspace=True)
+    rows = csv.reader(io.StringIO(raw.decode('utf-8-sig', errors='replace'), newline=''),skipinitialspace=True)
     d = day(next(rows)[1])
     for r in rows:
         if len(r)>=7 and r[1].upper().strip()=='NIFTY 500':
@@ -68,7 +68,7 @@ def run():
     for p in sorted(Path('earlier').glob('20??/*.csv')):
         try:
             d=report(source(p))
-        except (ValueError, IndexError, StopIteration):
+        except (ValueError, IndexError, StopIteration, csv.Error):
             print('Skipped non-report',p.name)
             continue
         if START<=d<='2025-12-31' and (d not in dates or p.name.endswith(d+'.csv')):
@@ -81,7 +81,7 @@ def run():
     for p in sorted(Path('series').glob('20??/*.csv')):
         try:
             d,prev,pair=benchmark(source(p))
-        except (ValueError, IndexError, StopIteration):
+        except (ValueError, IndexError, StopIteration, csv.Error):
             continue
         if START<=d<=END:
             index[d]=(prev,pair)
