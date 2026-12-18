@@ -40,6 +40,9 @@ const reports=(()=>{
         if(kit.prefer(prev,value)&&(!saved||!prev?.automatic||prev.checked<=stamp))qRecords.set(s,value);
       }else if(key==='profiles')profiles.set(s,value);
       else{
+        if(!quarters.has(v.qe))quarters.set(v.qe,new Map());
+        const bucket=quarters.get(v.qe),old=bucket.get(s);
+        if(!old||value.filed>=old.filed)bucket.set(s,value);
         const prior=owners.get(s);
         if((!prior||v.qe>prior.qe||v.qe===prior.qe&&v.filed>=prior.filed)&&v.qe>=(mcFull.h[s]?.[0]?.[0]||''))owners.set(s,value);
       }
@@ -110,17 +113,17 @@ const reports=(()=>{
   // delta, or join the current filings to an unrelated historical export.
   async function comparison(){
     const dates=await read('index');
-    if(dates.length!==2)return null;
+    if(!dates.length)return null;
     const keys=dates.map(q=>'holdings/'+q);
     await Promise.all(keys.map(k=>read(k)));
     const h=Object.create(null);
     let saved=!updates.get('index')||keys.some(k=>!updates.get(k)),checked=now();
     for(const qe of dates){
       const bucket=quarters.get(qe);
-      if(!bucket)return null;
+      if(!bucket)continue;
       for(const [sym,v] of bucket){
         if(!v.values.fii)continue;
-        (h[sym]??=[]).push([qe,null,v.values.fii[0],v.values.dii?.[0]??null,v.url]);
+        (h[sym]??=[]).push([qe,null,v.values.fii[0],v.values.dii?.[0]??null,v.url,v.values.fii[1],v.values.dii?.[1]??null]);
         saved||=v.saved;
         if(v.checked<checked)checked=v.checked;
       }

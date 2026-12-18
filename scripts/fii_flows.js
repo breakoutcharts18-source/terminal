@@ -4,12 +4,16 @@ const valid=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=100;
 const quarter=d=>/^\d{4}-(03-31|06-30|09-30|12-31)$/.test(d);
 const shift=(d,n)=>{const x=new Date(d+'T00:00:00Z');return new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()-3*n+1,0)).toISOString().slice(0,10)};
 const delta=(a,b)=>valid(a)&&valid(b)?Math.round((a-b)*100)/100:null;
-function ownership(h,m,period,n){
+function ownership(h,m,period,n,filings=false){
  return Object.entries(h).flatMap(([symbol,history])=>{
   const a=history.find(r=>r[0]===period),b=history.find(r=>r[0]===shift(period,n));
-  const change=delta(a?.[2],b?.[2]);if(change===null)return [];
+  if(!valid(a?.[2]))return [];
+  // Only validated filing rows have provider changes. Archive columns 5/6
+  // have different meanings. Never fill a missing prior percentage by subtraction.
+  const reported=(i)=>filings&&n===1&&Number.isFinite(a[i])?a[i]:null;
+  const change=delta(a[2],b?.[2])??reported(5);if(change===null)return [];
   let streak=0;for(let i=0;i<40;i++){const x=history.find(r=>r[0]===shift(period,i)),y=history.find(r=>r[0]===shift(period,i+1));if(!(delta(x?.[2],y?.[2])>0))break;streak++}
-  return [{symbol,name:m[symbol]?.[0]||symbol,previous:b[2],current:a[2],change,dii:delta(a[3],b[3]),streak,history:history.filter(r=>quarter(r[0])).sort((a,b)=>b[0].localeCompare(a[0]))}];
+  return [{symbol,name:m[symbol]?.[0]||symbol,previous:b?.[2]??null,current:a[2],change,dii:delta(a[3],b?.[3])??reported(6),streak,history:history.filter(r=>quarter(r[0])).sort((a,b)=>b[0].localeCompare(a[0]))}];
  });
 }
 const iso=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
@@ -66,10 +70,10 @@ function render(){
   const q=search.value.trim().toLowerCase();
   const list=rows.filter(r=>(side.value==='all'||(side.value==='down'?r.change<0:r.change>0&&(side.value!=='both'||r.dii>0)))&&
       (r.symbol+' '+r.name).toLowerCase().includes(q));
-  status.textContent=list.length.toLocaleString('en-IN')+' matches · '+rows.length.toLocaleString('en-IN')+' stocks with both quarters';
+  status.textContent=list.length.toLocaleString('en-IN')+' matches · '+rows.length.toLocaleString('en-IN')+' stocks with a quarterly change';
   if(!list.length){scroll.append(el('p','No matching stocks. Check the filter and coverage.','fiiNote'));return}
-  scroll.append(table(['Stock','Prior FII %','Latest FII %','FII Δ (pp)','DII Δ (pp)'],list.slice(0,limit).map(r=>[
-    stock(r),number(r.previous),number(r.current),colored(r.change),r.dii===null?'—':colored(r.dii)
+  scroll.append(table(['Stock','FII %','FII Δ (pp)','DII %','DII Δ (pp)'],list.slice(0,limit).map(r=>[
+    stock(r),number(r.current),colored(r.change),valid(r.history[0][3])?number(r.history[0][3]):'—',r.dii===null?'—':colored(r.dii)
   ])));
   if(list.length>limit)scroll.after(more);
 }
@@ -77,14 +81,15 @@ side.onchange=search.oninput=()=>{limit=100;render()};
 more.onclick=()=>{limit+=100;render()};
 async function refresh(){
   const id=++request;
-  const live=await window.filingDesk.comparison().catch(()=>null);
+  const live=await window.filingDesk?.comparison().catch(()=>null);
   if(id!==request||!d.open)return;
   let period=live?.dates[0];
-  let next=period?ownership(live.h,names,period,1):[];
+  let next=period?ownership(live.h,names,period,1,true):[];
   note.replaceChildren();
   if(next.length){
-    note.append(source('NSE filings','https://github.com/vs916491-maker/NSE-fundamentals-desk'),
+    note.append(source('NSE via Fundamentals Desk','https://github.com/vs916491-maker/NSE-fundamentals-desk'),
       (live.saved?' · Includes saved data · checked from ':' · Checked ')+live.checked);
+    note.append(' · Uses the provider’s quarterly change when the prior filing is missing.');
   }else{
     const archive=snapshot.h||{};
     period=Object.values(archive).flatMap(history=>history.map(r=>r[0]).filter(quarter)).sort().at(-1);

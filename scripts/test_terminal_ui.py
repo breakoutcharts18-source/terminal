@@ -140,6 +140,7 @@ smoke = r"""
        if(uri.endsWith('/holdings/2026-06-30.json'))return Response.json({qe:'2026-06-30',rows:{
          DIVISLAB:{sym:'DIVISLAB',qe:'2026-06-30',filed:'09-JUL-2026',xbrl:x,fii:10,dii:32,promoter:40,public:60}}});
        if(uri.endsWith('/holdings/2026-09-30.json'))return Response.json({qe:'2026-09-30',rows:{
+         SAMPLE:{sym:'SAMPLE',qe:'2026-09-30',filed:'09-OCT-2026',xbrl:x,fii:10,fii_chg:1.15,dii:15,dii_chg:2.46},
          DIVISLAB:{sym:'DIVISLAB',qe:'2026-09-30',filed:'09-OCT-2026',xbrl:x,fii:12.37,dii:31,promoter:40,public:60}}});
        if(uri.endsWith('/fund/D.json'))return Response.json({DIVISLAB:{
          n:'Synthetic fixture',qe:'2026-09-30',nat:'Consolidated',filed:'07-Nov-2026 12:00:01',x,
@@ -183,6 +184,7 @@ smoke = r"""
      click('fiiOpen');
      await until(()=>includes('fiiDialog','DIVISLAB'),'Automatic ownership missing');
      check(includes('fiiDialog','+2.37')&&includes('fiiDialog','-1.00')&&!$('fiiDialog').querySelector('[type=file]'),'Quarter comparison');
+     check(includes('fiiDialog','+1.15')&&includes('fiiDialog','+2.46'),'Missing provider change without prior filing');
      $('fiiDialog').close();
      click('tourOpen');check(mode==='actual'&&$('tourSync').hidden,'Tour switched to sample prices');
      click('tourSkip');
