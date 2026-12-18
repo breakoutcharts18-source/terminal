@@ -131,8 +131,21 @@ const Swing = (() => {
   }
   // NSE CMTR71775, special sessions 72349 and 76941. Other years use a labelled weekday estimate.
   const holidays=new Set('01-15 01-26 03-03 03-26 03-31 04-03 04-14 05-01 05-28 06-26 09-14 10-02 10-20 11-10 11-24 12-25'.split(' ').map(s=>'2026-'+s));
+  const special=new Set(['2026-02-01','2026-11-08']),years=new Set(['2026']);
+  function setCalendar(doc){
+    for(const [year,closed] of Object.entries(doc?.years||{})){
+      if(!/^20[2-9]\d$/.test(year)||!Array.isArray(closed)||closed.length<8||closed.length>30||
+        closed.some(d=>typeof d!=='string'||!d.startsWith(year+'-')||!/^20\d\d-\d\d-\d\d$/.test(d)))continue;
+      if(year!=='2026')for(const day of [...holidays])if(day.startsWith(year))holidays.delete(day);
+      for(const day of closed)holidays.add(day);
+      years.add(year);
+    }
+    for(const d of doc?.special||[])if(typeof d==='string'&&/^20\d\d-\d\d-\d\d$/.test(d))special.add(d);
+  }
+  if(typeof window!=='undefined'&&window.exchangeSessions)setCalendar(window.exchangeSessions);
+  const covered=d=>years.has(String(d).slice(0,4));
   function session(d){
-    if(d==='2026-02-01'||d==='2026-11-08')return true;
+    if(special.has(d))return true;
     return !holidays.has(d)&&![0,6].includes(new Date(d+'T00:00Z').getUTCDay());
   }
   function expected(now=new Date()){
@@ -144,7 +157,7 @@ const Swing = (() => {
   function fresh(d,now=new Date()){
     const want=expected(now);
     if(d===want)return '';
-    return 'Expected '+want+' IST · loaded '+(d||'no session')+(want.startsWith('2026')?'':' (weekday estimate)');
+    return 'Expected '+want+' IST · loaded '+(d||'no session')+(covered(want)?'':' (weekday estimate)');
   }
   function size({capital,risk,cap,entry,stop,limit=0,held=0,avg=0}){
     if(![capital,risk,cap,entry,stop].every(v=>Number.isFinite(v)&&v>0)||cap>100||risk>100||stop>=entry)
@@ -201,6 +214,6 @@ const Swing = (() => {
     }
     return {logs,signals,passes,open,...summary(logs.map(t=>t.r))};
   }
-  return {setups,definitions,enrich,setupsAt,attach,breadth,expected,session,fresh,size,opening,summary,replay};
+  return {setups,definitions,enrich,setupsAt,attach,breadth,expected,session,fresh,covered,setCalendar,size,opening,summary,replay};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Swing;

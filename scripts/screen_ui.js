@@ -178,7 +178,7 @@
         <tbody>${results.map(r=>`<tr><td>${esc(r.s)}</td><td>${esc(r.setup)}</td><td>${esc(r.rs)}</td><td>₹${fmt(r.close,2)}</td>${r.values.map(v=>`<td>${pct(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <div id="scBySetup"></div>
         <p>Each result compares the saved close with a later close. Averages give each valid row equal weight. Actual fills, fees, stops and dividends are outside this study.</p>
-        <p>“Check” means history changed, was flagged or is incomplete. It is excluded from averages. Dates outside 2026 use estimated weekdays. Check corporate actions and small samples before drawing conclusions.</p>`;
+        <p>“Check” means history changed, was flagged or is incomplete. It is excluded from averages. Years without a confirmed NSE calendar use estimated weekdays. Check corporate actions and small samples before drawing conclusions.</p>`;
       if(lists.length>1){
         const all=lists.map(evaluate),stats=new Map();
         for(const day of all)for(const row of day.results){

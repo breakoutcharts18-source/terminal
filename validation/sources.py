@@ -6,7 +6,8 @@ import datetime as dt
 import io
 import json
 import math
-import pathlib
+import concurrent.futures
+import sys
 import time
 import urllib.request
 
@@ -54,7 +55,38 @@ def calendar(raw):
         years.setdefault(str(d.year),set()).add(d.isoformat())
     return {y:sorted(v) for y,v in years.items() if 8<=len(v)<=30}
 
-if __name__=='__main__':
+def index_series(days,seconds=120):
+    # Only public exchange report URLs are accepted. Empty pairs stay missing.
+    limit=time.monotonic()+seconds
+    def pair(day):
+        date=dt.date.fromisoformat(day)
+        for base in BENCHMARK[:2]:
+            if time.monotonic()>limit:
+                break
+            try:
+                raw=read(base+date.strftime('ind_close_all_%d%m%Y.csv'),timeout=5)
+                return day,parse_index(raw,date)
+            except Exception:
+                pass
+        return day,None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        return {d:values for d,values in pool.map(pair,reversed(days)) if values}
+
+def years():
+    for host in ('www.nseindia.in','www.nseindia.com'):
+        try:
+            found=calendar(read('https://'+host+'/api/holiday-master?type=trading','application/json'))
+            if found:
+                return found
+        except Exception:
+            pass
+    return {}
+
+if __name__=='__main__' and sys.argv[1:]==['index']:
+    print(json.dumps(index_series(json.load(sys.stdin))))
+elif __name__=='__main__' and sys.argv[1:]==['calendar']:
+    print(json.dumps(years()))
+elif __name__=='__main__':
     date=dt.date(2026,12,17)
     for base in BENCHMARK:
         try:

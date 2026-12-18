@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['validation/market.cjs', 'validation/sources.py']
+    paths: ['validation/market.cjs', 'validation/sources.py', 'validation/build.cjs', 'validation/entries.cjs', 'validation/prices.cjs', '.github/workflows/validate-radar.yml']
 permissions:
   contents: read
 jobs:
@@ -26,5 +26,5 @@ jobs:
           sparse-checkout: |
             bhav
             meta
-      - run: python3 validation/sources.py
       - run: node validation/market.cjs public-market
+      - run: node validation/build.cjs public-market -

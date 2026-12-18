@@ -1,6 +1,6 @@
 // Runs in the price worker. Only dated bars enter the historical selection.
 // Today's industry, IPO references and accounts are joined after the study.
-function dailyRadar(universe,asOf,regimes,demo){
+function dailyRadar(universe,asOf,regimes,demo,observe){
   'use strict';
   const calendar=regimes.filter(r=>r.d<=asOf),dates=calendar.slice(-126);
   const caps={ready:10,early:15,quiet:10,vcp:10,pull:10,volume:10};
@@ -125,6 +125,8 @@ function dailyRadar(universe,asOf,regimes,demo){
       const score=k==='early'?'delta':k==='quiet'?'flow':k==='volume'?'rv':'rs';
       picks[k]=picks[k].sort((a,b)=>b[score]-a[score]||order(a,b)).slice(0,caps[k]);
     }
+    // Observer is runner-only. Selection and caps are identical on both paths.
+    if(observe)observe(d,dates[di].state,picks);
     history.push(picks);
   }
   function evaluate(k,start,end){
