@@ -1,6 +1,7 @@
 // EOD studies. Keep the batch function self-contained so it also runs in a Web Worker.
-function studyTape(universe,asOf,demo){
+function studyTape(universe,asOf,demo,span){
   'use strict';
+  span=span||146;
   const mean=arr=>arr.length?arr.reduce((s,v)=>s+v,0)/arr.length:null;
   const median=arr=>{
     const a=arr.slice().sort((x,y)=>x-y),i=a.length>>1;
@@ -9,7 +10,7 @@ function studyTape(universe,asOf,demo){
   // Cut at the requested date before choosing any rolling windows.
   universe=universe.map(x=>x.bars.at(-1)?.[0]>asOf?
     {...x,bars:x.bars.filter(b=>b[0]<=asOf),rs:null,delta:null}:x);
-  const days=[...new Set(universe.flatMap(x=>x.bars.slice(-146).map(r=>r[0])).filter(d=>d<=asOf))].sort().slice(-146);
+  const days=[...new Set(universe.flatMap(x=>x.bars.slice(-span).map(r=>r[0])).filter(d=>d<=asOf))].sort().slice(-span);
   const index=new Map(days.map((d,i)=>[d,i])),N=days.length;
   const stats=days.map(d=>({d,n:0,above:0,above50:0,hi:0,lo:0,state:'Limited sample'}));
   const prospects=[],breaks=[],eligible=[],setups=['Tight base','VCP','20D reclaim','Pivot retest','Volume breakout'];
@@ -23,7 +24,7 @@ function studyTape(universe,asOf,demo){
     function low(i,n){let best=Infinity;for(let j=i-n+1;j<=i;j++)best=Math.min(best,a[j][3]);return best}
     const range=(i,n)=>high(i,n)/low(i,n)-1;
     const cooldown={};
-    for(let i=Math.max(49,a.length-151);i<=latest;i++){
+    for(let i=Math.max(49,a.length-span-5);i<=latest;i++){
       const bar=a[i],di=index.get(bar[0]);
       if(di===undefined)continue;
       const price=bar[4],d=stats[di],s20=avg(c,i,20),s50=avg(c,i,50);

@@ -134,3 +134,20 @@
   #tape .enRow{grid-template-columns:minmax(75px,1.2fr) minmax(50px,1fr) 63px;gap:5px 7px;font-size:12px}
   #tape .enRow small:nth-child(4),#tape .enRow small:last-child{grid-column:1/-1;justify-self:start}
 }
+#tape .histFilters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:12px;align-items:end}
+#tape .histFilters label,#tape .histFilters small{display:block;font-size:11px;color:var(--faint)}
+#tape .histFilters select{display:block;width:100%;min-width:0;margin-top:5px}
+#tape .histFilters .sw-row{margin:5px 0 0;gap:5px}
+#tape .histFilters button{min-height:35px;flex:1}
+#tape .histFilters button.sw-active{background:var(--tint);color:var(--key);border-color:var(--key)}
+#tape .histReport .sw-scroll{max-height:none}
+#tape .histReport table{font-variant-numeric:tabular-nums}
+#tape .histReport td:first-child,#tape .histReport th:first-child{position:sticky;left:0;background:var(--pane);z-index:2}
+#tape .histSummary td:nth-child(2){font-weight:680}
+@media(max-width:650px){
+ #tape .histFilters{grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:10px}
+ #tape .histFilters>div{grid-column:1/-1}
+ #tape .histFilters select{padding-inline:6px;font-size:12px}
+ #tape .histReport td,#tape .histReport th{padding:9px 6px}
+ #tape .histReport td:first-child{max-width:105px;white-space:normal}
+}

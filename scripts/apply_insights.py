@@ -78,7 +78,7 @@ def install(html,remote):
     engine=(Path(__file__).parent.parent/'validation'/'entries.cjs').read_text(encoding='utf8')
     shared=engine[engine.index('function triggers('):engine.index('function bucket(')]
     forward=read('forward_matches.js').replace('/* ENTRY MATH */',shared)+'\n'+read('forward_view.js')
-    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+read('markets.js')+'\n'+forward)+'</script></body></html>')
+    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+read('markets.js')+'\n'+read('performance_view.js')+'\n'+forward)+'</script></body></html>')
     # The legacy single-file template is shared with the feed builders. Strip
     # the retired market import screens in both deployed browser variants.
     section('<summary aria-label="Data and tools">','</div></header>',"""<summary aria-label="Tools">Tools <span aria-hidden="true">⌄</span></summary>

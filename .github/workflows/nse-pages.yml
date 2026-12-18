@@ -11,6 +11,7 @@ on:
     paths:
       - index.html
       - 'scripts/**'
+      - 'validation/**'
       - .github/workflows/nse-pages.yml
   push:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - index.html
       - 'data/**'
       - 'scripts/**'
+      - 'validation/**'
       - .github/workflows/nse-pages.yml
 permissions:
   contents: read
@@ -112,6 +114,19 @@ jobs:
         with:
           path: .trial/forward.json
           key: trial-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Replay the last year and compare matched Nifty 500 dates
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! timeout 240s node validation/build_performance.cjs public-market _site/data/performance.json _site/data/forward.json _site/nse-health.json; then
+            echo "::warning::Historical replay unavailable. Preserving any prior dated report."
+          fi
+          rm -f _site/data/performance.json.tmp
+          if [ -s _site/data/performance.json ]; then
+            node -e "require('./validation/build_performance.cjs').validate(require('./_site/data/performance.json'))"
+          else
+            echo "::warning::No validated performance report available."
+          fi
       - name: Build approved server EOD snapshot
         if: vars.EOD_PUBLICATION_APPROVED == 'true'
         env:

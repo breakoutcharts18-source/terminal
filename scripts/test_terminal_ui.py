@@ -398,7 +398,25 @@ smoke = r"""
    click('tp-rotation');
    await until(()=>includes('tapeContent','Industry momentum'),'No group study');
    click('tp-breaks');check(includes('tapeContent','Failure date'),'Breakout tracking');
+   const block=(mean)=>Object.fromEntries(['Ready','Developing','Avoid','ready','early','quiet','vcp','pull','volume'].map(key=>
+     [key,{n:8,days:4,pending:3,missing:1,matched:8,mean,win:50,dd:2,loss:-1.5,benchmark:null,edge:null}]));
+   const annual={schema:1,fee:.4,end:'2026-12-18',minRanked:800,inputs:510,bench:0,deltaDays:230,windows:{}};
+   for(const [name,sessions] of [['365d',247],['100d',69],['100s',100]]){
+     const w=annual.windows[name]={sessions,from:'2026-01-01',results:{}};
+     for(const h of [5,10,20,40]){
+       const conditions=Object.fromEntries(['All','Broad strength','Weak breadth','Mixed breadth'].map(k=>
+         [k,block(k==='Weak breadth'?-3.12:h===40?4.21:1.24)]));
+       w.results[h]={through:'2026-11-01',conditions};
+     }
+   }
+   window.fetch=(url,options)=>String(url).endsWith('performance.json')?Promise.resolve(Response.json(annual)):preEntryFetch(url,options);
    click('tp-setups');check(includes('tapeContent','Volume breakout'),'Setup history missing');
+   await until(()=>includes('tapeContent','+1.24%'),'Historical performance missing');
+   noOverflow();fill('histWindow','100d');check(includes('tapeContent','69 trading sessions'),'Calendar days');
+   fill('histWindow','100s');tool('[data-hist-hold="40"]');noOverflow();
+   check(includes('tapeContent','100 trading sessions')&&includes('tapeContent','+4.21%'),'Trading sessions or hold');
+   fill('histBreadth','Weak breadth');check(includes('tapeContent','-3.12%'),'Signal-day filter');
+   window.fetch=preEntryFetch;
    click('tapeClose');click('journalBtn');click('jExecution');await until(()=>includes('tapeContent','Next open'),'Execution study missing');
    click('tapeClose');click('healthOpen');check(includes('tapeContent','Industry labels'),'Data health missing');
    click('tapeClose');click('timeTravel');

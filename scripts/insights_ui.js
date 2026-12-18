@@ -173,13 +173,14 @@
     }
     $('tapeMode').textContent=(mode==='demo'?'Synthetic demo':current()?'End of day':'Historical only · sync needed')+' · '+(session||'No prices')+' · '+(model?.regimes.at(-1)?.state||status);
     if(tab==='entries'){entryView(host);return}
+    if(tab==='setups'){historyView(host);return}
     if(tab==='execution'){execution();return}
     if(tab==='feed'){window.autoResearch?.health(host);return}
     if(tab==='overview'&&(!session||!current())){host.innerHTML=overview();return}
     if(!model){host.textContent=status;return}
     const warning=model.missing?`<p class="sw-call" role="status">Missing exchange session · ${esc(model.missing)}. These studies use only later bars. Long-term ranks need 253 observations.</p>`:'';
     if(tab==='overview'){host.innerHTML=warning+overview();calendar()}
-    else host.innerHTML=warning+(tab==='daily'?dailyView():tab==='rotation'?rotation():tab==='breaks'?breaks():setups());
+    else host.innerHTML=warning+(tab==='daily'?dailyView():tab==='rotation'?rotation():breaks());
     highlightReview();
   }
   function open(which='overview'){
@@ -317,6 +318,7 @@
     if(['#insights','#markets'].includes(location.hash))open();
     if(location.hash==='#radar')open('daily');
     if(location.hash==='#entries')open('entries');
+    if(location.hash==='#performance')open('setups');
   }
   window.addEventListener('hashchange',route);window.addEventListener('load',route,{once:true});
 })();

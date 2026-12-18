@@ -2,7 +2,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const kit=require('../scripts/daily.js');
-module.exports=function loadPrices(repo,through,live=false,digests={}){
+module.exports=function loadPrices(repo,through,live=false,digests={},depth=405){
+assert(Number.isInteger(depth)&&depth>=405&&depth<=550);
 for(const sub of ['bhav','meta'])assert(fs.lstatSync(path.join(repo,sub)).isDirectory());
 assert(fs.lstatSync(path.join(repo,'meta/corpactions.csv')).isFile());
 const rows=new Map(),episodes=[],splits=new Set();
@@ -13,22 +14,40 @@ const available=fs.readdirSync(path.join(repo,'bhav')).flatMap(name=>{
   const m=/^sec_bhavdata_full_(\d\d)(\d\d)(\d{4})\.csv$/.exec(name);
   return m?[{name,d:m[3]+'-'+m[2]+'-'+m[1]}]:[];
 }).filter(x=>x.d<=through).sort((a,b)=>a.d.localeCompare(b.d));
-// The mirror omits the Sunday budget session. Check the complete 2026
-// calendar before choosing 405 sessions and require both prior-close links.
+// The annual replay also spans the Saturday budget session (NSE/CMTR/65729).
+// Check both prior-close links on any report added from the archives.
 const {session}=require('../scripts/swing_engine.js');
 let supplied=0;
 const {execFileSync}=require('node:child_process');
-for(let time=Math.max(Date.parse('2026-01-01'),Date.parse(available.at(-405)?.d||'2026-01-01'));time<=Date.parse(through);time+=86400000){
+const missing=[];
+if(depth>405&&available[0]?.d<'2025-02-01'&&through>='2025-02-01'&&
+    !available.some(x=>x.d==='2025-02-01'))missing.push('2025-02-01');
+for(let time=Math.max(Date.parse('2026-01-01'),Date.parse(available.at(-depth)?.d||'2026-01-01'));time<=Date.parse(through);time+=86400000){
   const d=new Date(time).toISOString().slice(0,10);
   if(!session(d)||available.some(f=>f.d===d))continue;
   if(++supplied>6)throw Error('Too many missing exchange dates');
+  missing.push(d);
+}
+// A rank change needs 21 sessions before the 252-session return.
+// Extend only the leading edge, backwards. Stop at the first unavailable
+// file so an optional warm-up cannot introduce a hole in the series.
+const extra=[];
+if(depth>405&&available[0]?.d==='2024-11-29'){
+  const cutoff=new Date(Date.parse(through)-364*86400000).toISOString().slice(0,10);
+  const need=274-available.filter(f=>f.d<cutoff).length-missing.filter(d=>d<cutoff).length;
+  for(const day of [28,27,26,25,22,21,19,18,14,13,12,11]){
+    if(extra.length>=need)break;
+    extra.push('2024-11-'+day);
+  }
+}
+for(const d of missing.concat(extra)){
   const name=kit.file(d);
   let raw;
   for(const host of ['nsearchives.nseindia.com','archives.nseindia.com','nsearchives.nseindia.in']){
     try{
       const url='https://'+host+'/products/content/'+name;
       const text=execFileSync('curl',['--http1.1','--fail','--silent','--show-error','--proto','=https',
-        '--max-time','15','--max-filesize','3000000','--header','Accept: text/csv',url],
+        '--max-time',extra.includes(d)?'5':'15','--max-filesize','3000000','--header','Accept: text/csv',url],
         {encoding:'utf8',maxBuffer:3000000});
       kit.parse(kit.csv(text,d).rows,d);
       raw=text;
@@ -36,6 +55,7 @@ for(let time=Math.max(Date.parse('2026-01-01'),Date.parse(available.at(-405)?.d|
       break;
     }catch(e){console.log('Archive unavailable',host,e.status||'invalid response')}
   }
+  if(!raw&&extra.includes(d)){console.log('Warm-up ends before',d);break}
   if(!raw&&live&&d===through){console.log('Session pending',d);continue}
   assert(raw,'No dated NSE input for '+d);
   const {rows:parsed,canonical}=kit.csv(raw,d);
@@ -44,8 +64,8 @@ for(let time=Math.max(Date.parse('2026-01-01'),Date.parse(available.at(-405)?.d|
   console.log('NSE addition',d,kit.parse(parsed,d).size,fingerprint);
   available.push({d,name,raw});
 }
-const files=available.sort((a,b)=>a.d.localeCompare(b.d)).slice(-405);
-assert.equal(files.length,405);
+const files=available.sort((a,b)=>a.d.localeCompare(b.d)).slice(-depth);
+assert(files.length>=405);
 let resets=0,seen=0,previous='';
 const causes={},segments=[],strict=new Map();
 function stop(x){if(x?.bars.length>=50)segments.push(x)}
