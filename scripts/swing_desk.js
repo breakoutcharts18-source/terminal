@@ -49,7 +49,7 @@
   }
   function market(){
     latest=metrics.reduce((d,x)=>x.date>d?x.date:d,'');
-    source=mode==='demo'?'Synthetic':(typeof remoteSnapshot!=='undefined'&&remoteSnapshot?.source)||metadata.source||'Local import';
+    source=mode==='demo'?'Synthetic':(typeof remoteSnapshot!=='undefined'&&remoteSnapshot?.source)||metadata.latestProvider||metadata.source||'Local import';
     stale=mode==='actual'&&!!eodFreshness(latest);
     view=Swing.breadth(metrics,latest);
     const {today:t,stats,held,cross}=view;
@@ -251,7 +251,7 @@
     const demoMode=mode==='demo';
     show('Trading journal',`
       <div class="sw-row sw-between"><span class="sw-kicker">Private · This browser</span>
-      <div><button id="jTrades" class="sw-active">Closed trades</button> <button id="jPlans">${demoMode?'Demo plans':'Saved plans'}</button></div></div>
+      <div><button id="jTrades" class="sw-active">Closed trades</button> <button id="jExecution">Entry &amp; exit review</button> <button id="jPlans">${demoMode?'Demo plans':'Saved plans'}</button></div></div>
       <div id="jBody">
       <div class="sw-row sw-between"><label>Import Zerodha equity tradebook CSV<input type="file" id="jFile" accept=".csv,text/csv"></label>
       <label>Profit basis<select id="jBasis"><option value="net">Estimated net</option><option value="gross">Gross realised</option></select></label>
@@ -265,6 +265,7 @@
       <p>All journal data stays in browser storage on this site’s origin. Use a trusted device. Clearing site data removes it. Keep your original CSV and export your annotations.</p></details>
       <div class="sw-footer"><button id="jClear">Clear fills and tags</button></div></div>
       <div id="jHistory" hidden></div>`);
+    $('jExecution').onclick=()=>{dialog.close();window.marketStudies.open('execution')};
     const mount=$('jBody'),current=()=>mount.isConnected&&dialog.open;
     let book,group='Setup',active=null,rows=[],plans=[];
     function message(msg,error=false){

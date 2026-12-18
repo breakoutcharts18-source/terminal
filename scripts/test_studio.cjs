@@ -89,3 +89,31 @@ assert.equal(Lab.run('SIM',example,'test',fake,{...cfg,to:example[20][0]}).logs.
 assert.equal(Lab.run('SIM',example,'test',fake,{...cfg,limit:1}).skipped,1);
 console.log('Weekly/monthly OHLC, EMA, advanced signals, aligned RS and conservative simulated execution passed.');
 
+
+// The normal Markets panel must not suspend the refresh clock. Replay and
+// dialogs with edits stay isolated. A second tab must reuse committed prices.
+async function refreshSchedule(){
+  let latest=d,stored,consent=false,dialog=false,replay=false,syncs=0,adoptions=0;
+  const ui=()=>({append(){},classList:{contains:()=>replay},querySelector:ui});
+  const c={
+    document:{hidden:false,querySelector:sel=>sel.includes(':not(#tape)')?dialog:true,createElement:ui,addEventListener(){}},
+    window:{addEventListener(){}},navigator:{},button:{},$:ui,setInterval(){},setTimeout(){},
+    localLatest:()=>latest,Swing:{expected:()=>target},busy:false,storageReady:true,db:{},
+    hasConsent:()=>consent,mode:'actual',metadata:{source:'TejHQ',updated:'a',latest},actual:{SIM:[]},
+    readSavedMeta:async()=>stored,lastAttempt:0,status(){},notice(){},
+    sync:async()=>{syncs++},loadDB:async()=>{latest=stored.latest;c.metadata=stored},scan:()=>{adoptions++}
+  };
+  vm.runInNewContext(fs.readFileSync('scripts/refresh_prices.js','utf8'),c);
+  async function tick(){c.autoCheck();await new Promise(resolve=>setImmediate(resolve))}
+  await tick();assert.equal(syncs,0);
+  consent=true;c.document.hidden=true;await tick();assert.equal(syncs,0);
+  c.document.hidden=false;dialog=true;await tick();assert.equal(syncs,0);
+  dialog=false;replay=true;await tick();assert.equal(syncs,0);
+  replay=false;await tick();assert.equal(syncs,1);
+  c.lastAttempt=Date.now();await tick();assert.equal(syncs,1);
+  c.lastAttempt=0;stored={source:'TejHQ',updated:'b',latest:target};
+  await tick();assert.equal(adoptions,1);assert.equal(syncs,1);
+  await tick();assert.equal(adoptions,1);assert.equal(syncs,1);
+  console.log('Consent, open Markets, replay, throttling and multi-tab refresh passed.');
+}
+refreshSchedule().catch(e=>{console.error(e);process.exitCode=1});

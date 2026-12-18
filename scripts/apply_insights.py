@@ -11,10 +11,6 @@ def install(html,remote):
         html=html.replace(old,new,1)
 
     if not remote:
-        swap('if(localLatest()===Swing.expected())return;const interval=30*60*1000;',
-             'if(localLatest()===Swing.expected())return;const interval=15*60*1000;')
-        swap('setInterval(autoCheck,15*60*1000);','setInterval(autoCheck,5*60*1000);')
-        swap("const previous=Math.max(lastAttempt,Date.parse(metadata.updated||'')||0);","const previous=lastAttempt;")
         swap("Use TejHQ historical data, daily NSE reports and the EkDost mirror for personal research?",
              "Enable automatic refresh for personal research? Uses TejHQ history, NSE reports and EkDost. Checks for new sessions while the site is open.")
     swap('</head>','<style>'+read('insights.css')+'</style><script>'+read('daily_radar.js')+'\n'+read('insights.js')+'\n'+read('feeds.js')+'\n'+read('filing_data.js')+'\n'+read('call_insights.js')+'</script></head>')
@@ -75,7 +71,7 @@ def install(html,remote):
     engine=(Path(__file__).parent.parent/'validation'/'entries.cjs').read_text(encoding='utf8')
     shared=engine[engine.index('function triggers('):engine.index('function bucket(')]
     forward=read('forward_matches.js').replace('/* ENTRY MATH */',shared)+'\n'+read('forward_view.js')
-    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+forward)+'</script></body></html>')
+    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+read('markets.js')+'\n'+forward)+'</script></body></html>')
     # The legacy single-file template is shared with the feed builders. Strip
     # the retired market import screens in both deployed browser variants.
     section('<summary aria-label="Data and tools">','</div></header>',"""<summary aria-label="Tools">Tools <span aria-hidden="true">⌄</span></summary>
@@ -124,7 +120,8 @@ def install(html,remote):
          'Sample stocks and prices · Choose Sync to load end-of-day data.')
     if not remote:
         swap("['runImport','clearActual','importBtn','actualBtn','demoBtn','scanBtn']", "['clearActual','scanBtn']")
+        section('const runSync=(manual,rebuild=false)=>','})();\n\n// Company research records',read('refresh_prices.js'))
         swap('See Data & tools → EOD data terms.', 'See Tools → Backup & storage → EOD data terms.')
-    swap('</head>', '<style>'+read('onboarding.css')+'</style></head>')
+    swap('</head>', '<style>'+read('onboarding.css')+read('workspace.css')+'</style></head>')
     swap('</body></html>', '<script>'+read('onboarding.js')+'</script></body></html>')
     return html

@@ -3,10 +3,8 @@
   const D=TradeStudy, app=document.createElement('dialog');
   app.id='tape';app.className='sw sw-dialog';app.setAttribute('aria-labelledby','tapeTitle');
   document.body.append(app);
-  $('backtest').insertAdjacentHTML('beforebegin','<button id="insights">Insights</button>');
-  $('mobileLab').insertAdjacentHTML('beforebegin','<button id="mobileInsights">Insights</button>');
   $('xDraw').insertAdjacentHTML('beforebegin','<button id="timeTravel" title="Replay daily candles without future prices">Replay</button>');
-  const titles={daily:'Daily radar',entries:'Entries',rotation:'Rotation',breaks:'Breakouts',setups:'Setups',execution:'Execution',feed:'Data health'};
+  const titles={overview:'Overview',daily:'Setups',entries:'Entries',rotation:'Rotation',breaks:'Breakouts',setups:'Performance',execution:'Execution',feed:'Data health'};
   const head=(label)=>`<div class="sw-head"><h2 id="tapeTitle">${esc(label)}</h2><button id="tapeClose">Close ×</button></div>`;
   const table=(cols,body)=>`<div class="sw-scroll"><table><thead><tr>${cols.map(t=>`<th>${t}</th>`).join('')}</tr></thead>
     <tbody>${body.map(row=>'<tr>'+row.map(v=>`<td>${v}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`;
@@ -22,11 +20,24 @@
   app.addEventListener('click',e=>{
     const t=e.target.closest('button');if(!t)return;
     if(t.id==='tapeClose'){stop();app.close();return}
+    if(t.id==='backtest'){app.close();window.studio.backtest();return}
+    if(t.id==='briefSync'){app.close();$('syncEod').click();return}
+    if(t.id==='briefRules'||t.id==='briefWatch'){
+      app.close();window.studio.view('scan');
+      $('clearPreset').click();$(t.id==='briefWatch'?'watchTab':'swingTab').click();
+      document.querySelector('.mobiletabs [data-mobile="radar"]').click();
+      if(t.id==='briefRules')$('scEdit').click();
+      return;
+    }
     if(t.id==='industryTable'){app.close();$('sectorBtn').click();return}
     if(t.dataset.inspect&&Object.hasOwn(data,t.dataset.inspect)){
       const sym=t.dataset.inspect;app.close();$('allTab').click();$('clearPreset').click();select(sym);window.studio.view('scan');
     }
-    if(t.dataset.work){tab=t.dataset.work;render()}
+    if(t.dataset.work){
+      tab=t.dataset.work;if(tab==='daily')resultsMode=false;
+      if(t.dataset.result)split=t.dataset.result;
+      app.querySelector('.sw-main').scrollTop=0;render();return
+    }
     if(t.dataset.radar){screenKey=t.dataset.radar;render()}
     if(t.dataset.proof){resultsMode=t.dataset.proof==='history';render()}
     if(t.dataset.result){split=t.dataset.result;render()}
@@ -141,7 +152,7 @@
       ${rows.length?table(['Symbol','First buy','Sessions','Gross move','Worst move','Captured','After +5'],rows.slice(-80).reverse().map(x=>[badge(x.symbol),esc(x.entry+' '+x.time),x.days,signed(x.change),signed(x.adverse),finite(x.capture)?fmt(x.capture,0)+'%':'—',signed(x.after)])):''}
       <div class="sw-row sw-between"><b>Automatic simulation · ${esc(selected||'Select a stock')}</b><button id="openTest">Backtest</button></div>
       <div id="tpQuick"></div><p>Simulation uses three tight weeks, the signal low as stop, a 3% entry distance limit, exit after a close below SMA 20 and 0.30% assumed round-trip cost. The two entry rules may produce different trades.</p>`;
-    $('openTest').onclick=()=>{app.close();$('backtest').click()};
+    $('openTest').onclick=()=>{app.close();window.studio.backtest()};
     const a=data[selected],x=metrics.find(x=>x.symbol===selected);
     if(!a?.length||x?.unverifiedBridge||x?.excluded){$('tpQuick').textContent='Select a stock with valid history.';return}
     const options={exit:'ma20',limit:3,fee:.3};
@@ -162,14 +173,16 @@
     if(tab==='entries'){entryView(host);return}
     if(tab==='execution'){execution();return}
     if(tab==='feed'){window.autoResearch?.health(host);return}
+    if(tab==='overview'&&(!session||!current())){host.innerHTML=overview();return}
     if(!model){host.textContent=status;return}
     const warning=model.missing?`<p class="sw-call" role="status">Missing exchange session · ${esc(model.missing)}. These studies use only later bars. Long-term ranks need 253 observations.</p>`:'';
+    if(tab==='overview'){host.innerHTML=warning+overview();calendar();return}
     host.innerHTML=warning+(tab==='daily'?dailyView():tab==='rotation'?rotation():tab==='breaks'?breaks():setups());
   }
-  function open(which='rotation'){
+  function open(which='overview'){
     stop();tab=which;app.classList.remove('travel');
-    app.innerHTML=head('Market insights')+`<div class="sw-main"><div class="sw-kicker" id="tapeMode"></div>
-      <div class="sw-row tapeNav">${Object.entries(titles).map(([k,v])=>`<button id="tp-${k}" data-work="${k}">${v}</button>`).join('')}</div><div id="tapeContent"></div></div>`;
+    app.innerHTML=head(which==='execution'?'Journal · Entry and exit review':which==='feed'?'Data health':'Markets')+`<div class="sw-main"><div class="sw-kicker" id="tapeMode"></div>
+      <div class="sw-row tapeNav">${Object.entries(titles).filter(([k])=>['feed','execution'].includes(which)?k===which:!['feed','execution'].includes(k)).map(([k,v])=>`<button id="tp-${k}" data-work="${k}">${v}</button>`).join('')}${['feed','execution'].includes(which)?'':'<button id="backtest">Backtest ↗</button>'}</div><div id="tapeContent"></div></div>`;
     show();render();
   }
   function market(){
@@ -192,8 +205,8 @@
         if(epoch!==running)return;
         worker?.terminate();worker=null;model=value;model.missing=missing;status='';
         const n=value.breaks.filter(r=>r.failed===session).length;
-        $('insights').title=$('mobileInsights').title=(current()?n+' newly failed breaks':'Historical prices only')+' · Rotation, setups and execution';
-        for(const id of ['insights','mobileInsights'])$(id).classList.toggle('tpAlert',!!n&&!!current()&&!demo);
+        $('insights').title=(current()?n+' newly failed breaks':'Historical prices only')+' · Rotation, setups and execution';
+        $('insights').classList.toggle('tpAlert',!!n&&!!current()&&!demo);
         render();
       }
       function fallback(){
@@ -276,14 +289,14 @@
     }
     return svg+'</svg>';
   }
-  $('insights').onclick=$('mobileInsights').onclick=()=>open('daily');
+  $('insights').onclick=()=>open('overview');
   $('swingPanel').insertAdjacentHTML('afterbegin','<button class="sw-link" id="dailyOpen">Daily radar &amp; results ↗</button>');
   $('dailyOpen').onclick=()=>open('daily');
   $('timeTravel').onclick=replay;
-  window.marketStudies={market,open,render,simulated};
+  window.marketStudies={market,open,render,simulated,calendar};
   market();
   function route(){
-    if(location.hash==='#insights')open();
+    if(['#insights','#markets'].includes(location.hash))open();
     if(location.hash==='#radar')open('daily');
     if(location.hash==='#entries')open('entries');
   }

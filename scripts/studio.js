@@ -6,7 +6,8 @@
   document.title='Breakout Charts · Swing workspace';
   document.body.classList.add('desk');
   const header=query('header');
-  header.insertAdjacentHTML('afterbegin',`<div class="x-brand"><svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#14765e"/><path d="M7 23V14M13 26V10M19 20V13M25 16V5" stroke="#b0f8d6" stroke-width="1.5"/><path d="M7 21V16M13 22V12M19 18V15M25 13V7" stroke="white" stroke-width="3.6"/></svg><span>Breakout <b>Charts</b></span></div><nav id="deskNav" aria-label="Workspace"><button data-view="scan">Scan</button><button data-view="research">Research</button><button data-view="plan">Trade Plan</button><button id="backtest">Backtest</button></nav>`);
+  header.insertAdjacentHTML('afterbegin',`<div class="x-brand"><svg viewBox="0 0 32 32" width="29" height="29" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#14765e"/><path d="M7 23V14M13 26V10M19 20V13M25 16V5" stroke="#b0f8d6" stroke-width="1.5"/><path d="M7 21V16M13 22V12M19 18V15M25 13V7" stroke="white" stroke-width="3.6"/></svg><span>Breakout <b>Charts</b></span></div><nav id="deskNav" aria-label="Workspace"><button id="insights" aria-haspopup="dialog">Markets</button><button id="scanHome" data-view="scan">Screener</button><button data-view="research">Research</button></nav>`);
+  $('deskNav').append($('journalBtn'));
   $('mode').title='Data mode · open Market breadth for coverage';
   const radar=query('.radarControls'),tune=document.createElement('details');
   tune.id='xFilters';tune.innerHTML='<summary>Filters &amp; sorting</summary>';
@@ -47,7 +48,7 @@
     const plan=which==='plan',research=which==='research';
     if(document.body.classList.contains('focusChart'))$('xFocus').click();
     document.body.dataset.view=which;
-    all('[data-view]').filter(b=>b.tagName==='BUTTON').forEach(b=>b.classList.toggle('active',b.dataset.view===which));
+    all('#deskNav [data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===(plan?'research':which)));
     if(small())query('.mobiletabs [data-mobile="'+(which==='scan'?'chart':'research')+'"]').click();
     if(plan)$('planTab').click();
     else if(research&&!$('researchPlan').hidden)query('[data-research="finance"]').click();
@@ -59,7 +60,7 @@
   all('[data-research]').forEach(b=>b.addEventListener('click',()=>{
     const which=b.dataset.research==='plan'?'plan':'research';
     document.body.dataset.view=which;
-    all('#deskNav [data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===which));
+    all('#deskNav [data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===(which==='plan'?'research':which)));
     if(which==='plan')window.proChart?.plan(+$('sp-entry')?.value,+$('sp-stop')?.value);
     else window.proChart?.plan(null,null);
   }));
@@ -110,8 +111,17 @@
     return `<svg aria-hidden="true" viewBox="0 0 64 24" class="xSpark ${v.at(-1)>=v[0]?'sw-up':'sw-down'}"><path d="${path}" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></svg>`;
   }
   window.studio={stock,market,trendCard,spark,view};
-  document.querySelector('.mobiletabs').insertAdjacentHTML('beforeend','<button id="mobileLab">Backtest</button>');
-  $('mobileLab').onclick=()=>$('backtest').click();
+  // Keep a single navigation bar at all widths. On phones the two local
+  // controls only switch the screener between its list and chart.
+  const localTabs=query('.mobiletabs');
+  localTabs.querySelector('[data-mobile=radar]').textContent='Stock list';
+  localTabs.querySelector('[data-mobile=research]').hidden=true;
+  $('scanHome').onclick=()=>{
+    view('scan');
+    if(small())localTabs.querySelector('[data-mobile=radar]').click();
+  };
+  $('swGoPlan').textContent='Trade plan';
+  $('swGoPlan').setAttribute('aria-label','Trade plan for selected stock');
   function fit(){
     if(!small()&&document.body.dataset.view==='scan')host.dataset.mobile='chart';
     draw();
@@ -196,7 +206,7 @@
       finally{if(epoch===id)busy(false)}
     };
   }
-  $('backtest').onclick=backtest;
+  window.studio.backtest=backtest;
   try{const data=JSON.parse(localStorage.getItem('breakouts-index-500')||'null');Lab.setBenchmark(data)}catch{}
   window.swingUI.readFills().then(v=>window.proChart.setTrades(v)).catch(()=>{});
   view('scan');renderList();market();stock();draw();

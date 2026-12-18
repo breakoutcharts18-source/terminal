@@ -77,6 +77,7 @@ smoke = r"""
    check(metadata.latest===base&&actual.SIM0.length===1,'Bad download changed history');
    await run(false);
    check(metadata.days.length===2&&actual.SIM0.length===3&&metadata.latestProvider==='EkDost mirror','Delta sync or retry failed');
+   check(window.swingUI.session.source==='EkDost mirror','Wrong price provider shown');
    await updatePersonal({base:target,workerMain:null,status:()=>{}});
    location.hash='prices';location.reload();
  }
@@ -188,6 +189,7 @@ smoke = r"""
      $('fiiDialog').close();
      click('tourOpen');check(mode==='actual'&&$('tourSync').hidden,'Tour switched to sample prices');
      click('tourSkip');
+     click('insights');check($('listsPaused')&&!$('marketOverview'),'Stale markets should pause');click('tapeClose');
      const targetPanel=document.createElement('div');
      await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Call or meeting notice')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
@@ -295,7 +297,15 @@ smoke = r"""
    const failed=metrics.find(x=>x.failed);
    check(failed&&!failed.ready&&stage(failed)==='Failed break'&&includes('list','Failed break'),'Contradictory risk label');
    const initialSymbol=selected;
+   check([...document.querySelectorAll('#deskNav button')].map(b=>b.textContent).join('|')==='Markets|Screener|Research|Journal','Navigation order changed');
    click('insights');
+   await until(()=>$('marketOverview'),'No markets dashboard');
+   check(includes('marketOverview','Your shortlist')&&includes('marketOverview','DEMO-BETA'),'Swing list and dashboard disagree');
+   check(includes('marketOverview','Invalidation')&&includes('marketOverview','Confirmation'),'Missing setup checks');
+   check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Market overview overflow');
+   tool('.briefStock');
+   check(!$('tape').open&&selected==='DEMO-BETA','Stock did not open in chart');
+   select(initialSymbol);click('insights');click('tp-daily');
    await until(()=>includes('tapeContent','Selection rules'),'No daily study');
    const noOverflow=()=>check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Radar overflow '+innerWidth);
    check(document.querySelectorAll('.dailyChoices button').length===9,'Missing daily choices');
@@ -325,8 +335,8 @@ smoke = r"""
    await until(()=>includes('tapeContent','Industry momentum'),'No group study');
    click('tp-breaks');check(includes('tapeContent','Failure date'),'Breakout tracking');
    click('tp-setups');check(includes('tapeContent','Volume breakout'),'Setup history missing');
-   click('tp-execution');await until(()=>includes('tapeContent','Next open'),'Execution study missing');
-   click('tp-feed');check(includes('tapeContent','Industry labels'),'Data health missing');
+   click('tapeClose');click('journalBtn');click('jExecution');await until(()=>includes('tapeContent','Next open'),'Execution study missing');
+   click('tapeClose');click('healthOpen');check(includes('tapeContent','Industry labels'),'Data health missing');
    click('tapeClose');click('timeTravel');
    const startDate=$('tpDate').value,finalDate=data[selected].at(-1)[0];
    check(startDate<finalDate&&includes('tpNote','Future hidden')&&!includes('tpChart',finalDate),'Replay leak');
@@ -358,7 +368,7 @@ smoke = r"""
    click('xDraw');tool('[data-tool="level"]');check(includes('xDraw','Cancel'),'Drawing state');click('xDraw');
    click('xMoreSignals');check($('xExtra').children.length===5,'Advanced filters');
    click('xMoreSignals');
-   click('backtest');fill('labSetup','three');fill('labRange','list');click('labRun');
+   click('insights');click('backtest');fill('labSetup','three');fill('labRange','list');click('labRun');
    await until(()=>includes('labMsg','symbols tested'),'Backtest failed');
    check($('labResults').querySelector('.eqLine'),'Missing trade curve');
    check(includes('executionStudy','Breadth on signal'),'Missing execution breakdown');

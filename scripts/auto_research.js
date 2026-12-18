@@ -65,6 +65,7 @@
     if(mode==='actual')for(const node of document.querySelectorAll('[data-live-research]')){
       if(node.dataset.liveResearch===selected)panel(node,selected,node.dataset.scope);
     }
+    if($('tp-overview')?.getAttribute('aria-pressed')==='true')window.marketStudies?.calendar();
     if($('tp-feed')?.getAttribute('aria-pressed')==='true')window.marketStudies?.render();
   }
   async function refresh(){
@@ -174,8 +175,15 @@
     const {source,latest}=window.swingUI.session;
     const [results,holders,profiles,errors]=window.filingDesk?.diagnostics()||[0,0,0,0];
     const state=mode==='demo'?'Sample prices · enable Sync once for personal EOD prices':Swing.fresh(latest)||'Last completed session loaded';
+    const sync=window.priceSyncState?.();
+    const verification=metadata.checked==='sample'?'Three closes matched':metadata.checked?'NSE archive or fingerprint verified':'No independent check recorded';
+    const stateLabel=sync?.busy?'Updating…':sync?.custom?'Local price history':sync&&!sync.enabled?'Enable with Sync':'Automatic checks while open';
+    const stamp=n=>new Date(n).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',hour12:false})+' IST';
     const line=(label,info,when)=>`<div class="dataRow"><b>${esc(label)}</b><span>${esc(info)}</span><small>${esc(when)}</small></div>`;
     host.innerHTML=`<div class="sw-call"><b>${esc(state)}</b><p>${esc(source)} · ${esc(latest||'No date')} · ${metrics.length} histories · ${metrics.filter(x=>x.unverifiedBridge).length} flagged</p></div>
+      ${line('Price refresh',stateLabel,'Expected close '+Swing.expected()+(sync?.lastAttempt?' · Last attempt '+stamp(sync.lastAttempt):''))}
+      ${mode==='actual'&&sync?line('Last saved prices',metadata.updated?stamp(metadata.updated):'Time unavailable',verification):''}
+      ${$('syncInfo').textContent?line('Sync status',$('syncInfo').textContent,$('syncInfo').dataset.kind==='error'?'Check connection and retry Sync.':''):''}
       <div class="sw-row sw-between"><h3>Automatic research</h3><em>${busy?'Refreshing…':checkTime?'Checked '+new Date(checkTime).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Starts in actual mode'}</em></div>
       ${files.map(k=>{
         const a=feeds[k],info=a?`${a.count.toLocaleString('en-IN')} rows · ${a.verified?'Checksum matched':'Schema checked'}${notice(k)}`:mode==='demo'?'Demo':busy?'Checking…':'Unavailable';
@@ -195,7 +203,17 @@
     diagnostics.onclick=()=>$('nseDiag-open').click();
     host.append(diagnostics);
   }
-  window.autoResearch={panel,health,refresh,get listings(){
+  function calendar(symbols){
+    const day=today(),events=feeds.events;
+    if(mode!=='actual'||!events)return {rows:[],status:mode==='demo'?'Available after sync':busy?'Checking exchange calendar…':'Calendar unavailable'};
+    const rows=[];
+    for(const s of new Set(symbols))for(const item of row('events',s)){
+      if(item.date>=day)rows.push({...item,s});
+    }
+    rows.sort((a,b)=>a.date.localeCompare(b.date)||a.s.localeCompare(b.s));
+    return {rows,status:'NSE via EkDost · '+showDate('events')+notice('events')};
+  }
+  window.autoResearch={panel,health,refresh,calendar,get listings(){
     if(!manifest?.checked||stale(manifest.checked)||!manifest.listings)return null;
     return manifest.listings;
   },sector:s=>row('industry',s)[0]?.name,

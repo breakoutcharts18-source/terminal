@@ -260,7 +260,11 @@
     const next=[frozen,...automatic];
     if(!storageWarning&&write('auto',next))automatic=next;
   }
-  window.swingPanel={stock,capture,label:x=>active&&board?.details.get(x.symbol)?.name};
+  window.swingPanel={stock,capture,
+    shortlist(){
+      const ranked=S.rank(metrics,read('rules'));
+      return {list:ranked.list.slice(0,10),details:ranked.details,description:S.presets[ranked.rules.group]+' · '+describe(ranked.rules)};
+    },label:x=>active&&board?.details.get(x.symbol)?.name};
   capture();
   function refresh(){
     capture();
