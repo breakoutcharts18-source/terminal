@@ -27,7 +27,18 @@ smoke = r"""
    }
    throw Error(msg);
  };
- const click=id=>document.getElementById(id).click();
+ const samples=new Set(),interactions=new Set();
+ function audit(){
+   const keys=new Set();
+   for(const el of document.querySelectorAll('button,select,input,textarea,summary,a[href]')){
+     if(!el.getClientRects().length)continue;
+     if(el.id){check(!keys.has(el.id),'Repeated visible id '+el.id);keys.add(el.id)}
+     if(el.matches('button'))check(el.textContent.trim()||el.ariaLabel||el.title||el.querySelector('svg,img'),'Unnamed button '+el.id);
+     samples.add(el.id||el.tagName+':'+Object.keys(el.dataset).join(',')+':'+el.className);
+   }
+ }
+ document.addEventListener('click',e=>{const b=e.target.closest('button,summary');if(b)interactions.add(b.id||b.textContent.trim())},true);
+ const click=id=>{audit();document.getElementById(id).click()};
  const fill=(id,v)=>{
     const el=document.getElementById(id);
     el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));
@@ -266,6 +277,8 @@ smoke = r"""
    }
    click('xStudies');fill('xType','EMA');fill('xLength0',10);click('xApply');
    await until(()=>includes('xAverages','EMA 10'),'Average settings');
+   for(const b of document.querySelectorAll('button[data-range]'))b.click();
+   for(const id of ['xPivot','xMarks']){click(id);click(id)}
    click('xRS');click('xPlus');click('xMinus');click('xReset');
    click('xFocus');check(document.body.classList.contains('focusChart'),'Focus mode');click('xFocus');
    click('xDraw');tool('[data-tool="level"]');check(includes('xDraw','Cancel'),'Drawing state');click('xDraw');
@@ -311,6 +324,7 @@ smoke = r"""
    fill('jSetup','three');click('jSave');
    await until(()=>includes('jStatus','Saved'),'Tags not saved');
    click('swClose');click('star');click('themeToggle');
+   await send('AUDIT '+innerWidth+' controls/groups '+samples.size+' button interactions (unique) '+interactions.size);
    location.hash='reload';location.reload();
  }catch(e){await send('FAIL '+innerWidth+' '+e.message+' '+String(e.stack).slice(0,480))}
 })();
@@ -357,9 +371,10 @@ with tempfile.TemporaryDirectory() as profile, http.server.ThreadingHTTPServer((
                            '--user-data-dir='+profile,'--window-size=1600,1900','http://127.0.0.1:%d/'%server.server_port])
     try:
         results=set()
-        for _ in range(2):
+        while len(results)<2:
             result=out.get(timeout=35)
             print(result,flush=True)
+            if result.startswith('AUDIT '):continue
             assert result.startswith('PASS '),result
             results.add(result)
         assert results=={'PASS 1440','PASS 390'}

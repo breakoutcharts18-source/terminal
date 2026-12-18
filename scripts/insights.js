@@ -6,6 +6,9 @@ function studyTape(universe,asOf,demo){
     const a=arr.slice().sort((x,y)=>x-y),i=a.length>>1;
     return a.length?(a.length%2?a[i]:(a[i-1]+a[i])/2):null;
   };
+  // Cut at the requested date before choosing any rolling windows.
+  universe=universe.map(x=>x.bars.at(-1)?.[0]>asOf?
+    {...x,bars:x.bars.filter(b=>b[0]<=asOf),rs:null,delta:null}:x);
   const days=[...new Set(universe.flatMap(x=>x.bars.slice(-146).map(r=>r[0])).filter(d=>d<=asOf))].sort().slice(-146);
   const index=new Map(days.map((d,i)=>[d,i])),N=days.length;
   const stats=days.map(d=>({d,n:0,above:0,above50:0,hi:0,lo:0,state:'Limited sample'}));
@@ -42,7 +45,8 @@ function studyTape(universe,asOf,demo){
           if(di+k>=N)break;
           if(a[i+k]?.[0]!==days[di+k]){state='Check';break}
           age=k;last=a[i+k][4];
-          if(last<pivot){state='Failed';failed=a[i+k][0];break}
+          if(last<pivot&&!failed){state='Failed';failed=a[i+k][0]}
+          if(failed)continue;
           if(k===5)state='Held';
         }
         breaks.push({s:x.s,date:bar[0],pivot,age,state,failed,price,last,relative});
@@ -75,7 +79,7 @@ function studyTape(universe,asOf,demo){
         if(di<(cooldown[id]??0))continue;
         cooldown[id]=di+10;
         if(di+10>=N)continue;
-        if(a[i+10]?.[0]!==days[di+10]||a[i+1]?.[0]!==days[di+1]){gaps++;continue}
+        if(a[i+10]?.[0]!==days[di+10]||a.slice(i+1,i+11).some((r,k)=>r[0]!==days[di+1+k]||!(r[5]>0))){gaps++;continue}
         const entry=a[i+1][1],exit=a[i+10][4];
         prospects.push({di,id,ret:100*(exit/entry-1),gap:100*(entry/price-1)});
       }

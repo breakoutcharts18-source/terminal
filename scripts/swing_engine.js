@@ -77,7 +77,7 @@ const Swing = (() => {
     for(let i=Math.max(21,n-25);i<n-5;i++){
       const pivot=extreme(a,i-20,i,2);
       if(a[i][4]>=pivot&&a[i][4]<=pivot*1.05&&a[i-1][4]<extreme(a,i-21,i-1,2)){
-        out.cross++;if(a[i+5][4]>pivot)out.held++;
+        out.cross++;if(a.slice(i+1,i+6).every(b=>b[4]>=pivot))out.held++;
       }
     }
     return out;

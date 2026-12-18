@@ -60,7 +60,7 @@
       ['Above SMA 20',pct(t.p20)+' '+change(view.delta)],
       ['Above SMA 50',pct(t.p50)+' '+change(view.delta50)],
       ['1M highs / lows',stats[21]?stats[21].hi+' / '+stats[21].lo:'—'],
-      ['Held after 5 days',cross?pct(100*held/cross,0)+' <em>'+held+' / '+cross+'</em>':'—']
+      ['Held all 5 days',cross?pct(100*held/cross,0)+' <em>'+held+' / '+cross+'</em>':'—']
     ];
     $('summary').classList.add('sw-band');
     $('summary').innerHTML=tiles.map(([a,b])=>`<button aria-haspopup="dialog"><small>${a}</small><b>${b}</b></button>`).join('');
@@ -86,7 +86,7 @@
       </div><div><h3>Fresh highs and lows</h3>
       ${table(['Window','High','Low','Eligible'],[21,63,126,252].map((n,i)=>[[1,3,6,12][i]+'M · '+n+'d',stats[n]?.hi??'—',stats[n]?.lo??'—',stats[n]?.n??0]))}
       <h3>Breakout follow-through</h3><div class="sw-call"><b>${cross?pct(100*held/cross):'—'}</b> · ${held} of ${cross} held
-      <p>Closes crossing the previous 20-day high by 0–5% that closed above that level five sessions later. Last 20 fully observed signal days.</p></div></div></div>
+      <p>Closes crossing the previous 20-day high by 0–5% that stayed at or above that level on all five subsequent daily closes. Last 20 mature signal bars per eligible stock. The Breakouts tab also tracks larger crosses and flags missing sessions.</p></div></div></div>
       <h3>Industry leadership</h3>
       ${groups.length?table(['Industry ↗','3M high share','Highs','RS ≥ 90','Sample'],groups.map((g,i)=>[`<button class="sw-link" data-group="${i}">${esc(g.name)}</button>`,bar(g.h/g.n*100),g.h,g.leaders,g.n])):'<p>Groups need industry mapping and at least three eligible stocks with 64 sessions.</p>'}
       <details><summary>How to read breadth</summary>

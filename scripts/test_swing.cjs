@@ -42,6 +42,9 @@ pull.at(-1).splice(1,4,115,116,100,111);
 assert(Swing.setupsAt(pull).pull);
 const a=structuredClone(bars);a.at(-6).splice(1,4,100,103,99,102);
 a.at(-1).splice(1,4,100,106,99,104);
+// One intervening close below the breakout voids a later recovery.
+assert.equal(Swing.enrich(a).held,0);
+for(let i=a.length-5;i<a.length-1;i++)a[i].splice(1,4,101,102,99,101);
 const s=Swing.enrich(a);
 assert.equal(s.cross,1);assert.equal(s.held,1);
 const latest=a.at(-1)[0];
