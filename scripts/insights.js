@@ -129,6 +129,19 @@ const TradeStudy=(()=>{
       bars:series[x.symbol].slice(-405)
     }));
   }
+  // Check a whole-market gap only within the verified calendar. Never
+  // infer a holiday from the disappearance of all of a provider's candles.
+  function calendarGap(universe,asOf,isSession){
+    const available=new Set();
+    for(const {bars} of universe)for(const b of bars)if(b[0]<=asOf)available.add(b[0]);
+    const floor=[...available].sort().slice(-405)[0];
+    if(!floor)return '';
+    for(let t=Date.parse(asOf);t>=Date.parse(floor);t-=86400000){
+      const d=new Date(t).toISOString().slice(0,10);
+      if(d.startsWith('2026-')&&!available.has(d)&&isSession(d))return d;
+    }
+    return '';
+  }
   // Intraday ordering is unknowable. Measure only complete sessions strictly inside a trade.
   function execution(rows,entry,date,buy,sell){
     const a=rows?.findIndex(x=>x[0]===entry)??-1,b=rows?.findIndex(x=>x[0]===date)??-1;
@@ -151,6 +164,6 @@ const TradeStudy=(()=>{
     const pivot=end<20?null:Math.max(...rows.slice(end-20,end).map(r=>r[2]));
     return {shown,pivot,date:rows[end]?.[0]};
   }
-  return {prepare,execution,replay};
+  return {prepare,calendarGap,execution,replay};
 })();
 if(typeof module!=='undefined')module.exports={studyTape,TradeStudy};

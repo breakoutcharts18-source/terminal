@@ -2,6 +2,11 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const {studyTape,TradeStudy}=require('./insights.js'),radar=require('./daily_radar.js');
+const isSession=require('./swing_engine.js').session;
+const calendar=['2026-01-30','2026-02-01','2026-02-02'].map(d=>[d]);
+assert.equal(TradeStudy.calendarGap([{bars:calendar}],'2026-02-02',isSession),'');
+assert.equal(TradeStudy.calendarGap([{bars:calendar.filter((_,i)=>i!==1)}],'2026-02-02',isSession),'2026-02-01');
+assert.equal(TradeStudy.calendarGap([{bars:[['2026-01-23'],['2026-01-27']]}],'2026-01-27',isSession),'');
 const days=Array.from({length:405},(_,i)=>new Date(Date.UTC(2024,1,i+1)).toISOString().slice(0,10));
 const rows=Array.from({length:81},(_,s)=>({s:'T'+s,bars:days.map((d,i)=>{
   const c=99+(.02+s/2000)*i;

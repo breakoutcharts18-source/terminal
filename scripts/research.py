@@ -6,6 +6,7 @@ import io
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import urllib.request
 
@@ -82,11 +83,27 @@ def listings(raw,day,minimum=1000):
         raise ValueError('Incomplete listing file')
     return recent
 
+def revision():
+    try:
+        sha=json.loads(get('https://api.github.com/repos/'+REPO+'/commits/main'))['sha']
+        if re.fullmatch('[a-f0-9]{40}',sha):
+            return sha
+    except Exception as exc:
+        print('Research API metadata unavailable',type(exc).__name__)
+    # The anonymous API quota is shared on some runners. Resolve the public
+    # ref via Git and still validate each feed at a single immutable revision.
+    row=subprocess.check_output(['git','ls-remote','--refs','https://github.com/'+REPO+'.git',
+                                 'refs/heads/main'],timeout=18,text=True).strip()
+    match=re.fullmatch(r'([a-f0-9]{40})\s+refs/heads/main',row)
+    if not match:
+        raise ValueError('Unexpected public ref')
+    return match[1]
+
 def build(dest):
     now=dt.datetime.now(IST).isoformat(timespec='seconds')
     result={'schema':2,'checked':now,'feeds':{}}
     try:
-        rev=json.loads(get('https://api.github.com/repos/'+REPO+'/commits/main'))['sha']
+        rev=revision()
         if not re.fullmatch('[a-f0-9]{40}',rev):
             raise ValueError('Bad revision')
         result['revision']=rev
@@ -103,11 +120,13 @@ def build(dest):
                 print('Research feed',k,'unavailable',type(exc).__name__)
     except Exception as exc:
         print('Research revision unavailable',type(exc).__name__)
-    try:
-        result['listings']=listings(get(LIST),dt.date.fromisoformat(now[:10]))
-        print('NSE recent listings',len(result['listings']))
-    except Exception as exc:
-        print('NSE listing dates unavailable',type(exc).__name__)
+    for url in [LIST,LIST.replace('nsearchives.', 'archives.')]:
+        try:
+            result['listings']=listings(get(url),dt.date.fromisoformat(now[:10]))
+            print('NSE recent listings',len(result['listings']))
+            break
+        except Exception as exc:
+            print('NSE listing dates unavailable',type(exc).__name__)
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')
     print('Research feed validation',len(result['feeds']),'of',len(FEEDS),'prices through',result.get('session'))

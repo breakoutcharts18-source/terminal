@@ -161,8 +161,8 @@
     if(tab==='execution'){execution();return}
     if(tab==='feed'){window.autoResearch?.health(host);return}
     if(!model){host.textContent=status;return}
-    if(tab==='daily'){host.innerHTML=dailyView();return}
-    host.innerHTML=tab==='rotation'?rotation():tab==='breaks'?breaks():setups();
+    const warning=model.missing?`<p class="sw-call" role="status">Missing exchange session · ${esc(model.missing)}. These studies use only later bars. Long-term ranks need 253 observations.</p>`:'';
+    host.innerHTML=warning+(tab==='daily'?dailyView():tab==='rotation'?rotation():tab==='breaks'?breaks():setups());
   }
   function open(which='rotation'){
     stop();tab=which;app.classList.remove('travel');
@@ -178,11 +178,17 @@
     clearTimeout(scheduled);
     scheduled=setTimeout(()=>{
       const universe=D.prepare(metrics,data,mode==='demo'),demo=mode==='demo';
+      const missing=demo?'':D.calendarGap(universe,session,Swing.session);
+      if(missing)for(const item of universe){
+        item.bars=item.bars.filter(b=>b[0]>missing);
+        if(item.bars.length<253)item.rs=null;
+        if(item.bars.length<274)item.delta=null;
+      }
       if(!demo)for(const item of universe)item.group=instrumentMaster[item.s]?.industry||window.autoResearch?.sector(item.s)||item.group;
       if(!universe.length){status='No eligible histories with 50 sessions.';render();return}
       function finish(value){
         if(epoch!==running)return;
-        worker?.terminate();worker=null;model=value;status='';
+        worker?.terminate();worker=null;model=value;model.missing=missing;status='';
         const n=value.breaks.filter(r=>r.failed===session).length;
         $('insights').title=$('mobileInsights').title=(current()?n+' newly failed breaks':'Historical prices only')+' · Rotation, setups and execution';
         for(const id of ['insights','mobileInsights'])$(id).classList.toggle('tpAlert',!!n&&!!current()&&!demo);

@@ -344,30 +344,38 @@ def archive_hashes():
         "const s=require('./scripts/swing_engine.js'),d=new Date(s.expected()),a=[];"
         "while(a.length<5){let k=d.toISOString().slice(0,10);if(s.session(k))a.push(k);d.setUTCDate(d.getUTCDate()-1)}"
         "console.log(JSON.stringify(a))"],text=True,timeout=5))
+    sources=['nsearchives.nseindia.com','archives.nseindia.com']
     for day in days:
-        try:
-            date = dt.date.fromisoformat(day)
-            uri = 'https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_'+date.strftime('%d%m%Y')+'.csv'
-            req = urllib.request.Request(uri,headers={'Accept':'text/csv'})
-            with urllib.request.build_opener(NoRedirect()).open(req,timeout=8) as res:
-                rows = csv.reader(res.read(4_000_000).decode('utf-8-sig').splitlines(),skipinitialspace=True)
-            header = [c.strip() for c in next(rows)]
-            if header[:3] != ['SYMBOL','SERIES','DATE1']:
-                continue
-            entries = []
-            for r in rows:
-                if len(r)<11 or r[1].strip()!='EQ':
-                    continue
-                if r[2].strip().upper()!=date.strftime('%d-%b-%Y').upper():
-                    raise ValueError('Session mismatch')
-                entries.append('|'.join(r[i].strip() for i in (0,3,4,5,6,8,10)))
-            if len(entries)>=1000:
+        date=dt.date.fromisoformat(day)
+        for host in sources[:]:
+            try:
+                uri='https://'+host+'/products/content/sec_bhavdata_full_'+date.strftime('%d%m%Y')+'.csv'
+                req=urllib.request.Request(uri,headers={'Accept':'text/csv'})
+                with urllib.request.build_opener(NoRedirect()).open(req,timeout=8) as res:
+                    raw=res.read(4_000_001)
+                if len(raw)>4_000_000:
+                    raise ValueError('Oversized session')
+                rows=csv.reader(raw.decode('utf-8-sig').splitlines(),skipinitialspace=True)
+                header=[c.strip() for c in next(rows)]
+                if header[:3]!=['SYMBOL','SERIES','DATE1']:
+                    raise ValueError('Unexpected session header')
+                entries=[]
+                for r in rows:
+                    if len(r)<11 or r[1].strip()!='EQ':
+                        continue
+                    if r[2].strip().upper()!=date.strftime('%d-%b-%Y').upper():
+                        raise ValueError('Session mismatch')
+                    entries.append('|'.join(r[i].strip() for i in (0,3,4,5,6,8,10)))
+                if len(entries)<1000:
+                    raise ValueError('Incomplete coverage')
                 result[day]=hashlib.sha256(('\n'.join(sorted(entries))).encode()).hexdigest()
-        except Exception as exc:
-            print('Archive check',day,safe_error(exc))
-            if isinstance(exc,(TimeoutError,urllib.error.URLError)) and getattr(exc,'code',None)!=404:
+                sources.remove(host)
+                sources.insert(0,host)
                 break
+            except Exception as exc:
+                print('Archive check',day,host,safe_error(exc))
         time.sleep(0.5)
+    print('Validated NSE session fingerprints',len(result),'of',len(days))
     return result
 
 if __name__ == '__main__':

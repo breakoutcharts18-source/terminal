@@ -2,7 +2,7 @@
   const radarLabels={
     ready:['Pre-breakout','RS 80+ within 3% below the pivot, above a stacked 50/200 SMA and within 15% of the yearly high. The ten-day range is ≤6% or three contracting ranges end at ≤8%.'],
     early:['Early leaders','RS 70+ with a gain of at least five ranks over 21 sessions. Price is within 10% below the pivot. Largest rank gains first.'],
-    quiet:['Quiet accumulation','RS 70+ below the pivot. Price changed ≤3% in either direction over 15 sessions in an 8% range. OBV is at its window high with net rising-day volume ≥20% of turnover in shares. This is a volume pattern, not proof of institutional buying.'],
+    quiet:['Quiet accumulation','RS 70+ below the pivot. Price changed ≤3% in either direction over 15 sessions in an 8% range. OBV is at its window high with net rising-day volume ≥20% of turnover in shares. Volume alone cannot identify institutional buyers.'],
     vcp:['VCP','RS 80+ below the pivot. Three shrinking ten-session ranges ending at ≤8%, with five-day volume ≤65% of the previous 50. Above SMA 50 above SMA 200 and within 15% of the yearly high.'],
     pull:['First pullback','RS 80+. First test and recovery of SMA 20 or 50 after a 63-session high in the last 20 sessions and a rise ≥15% from the preceding 42-session low.'],
     volume:['Volume breaks','RS 80+. First close through the pivot with at least 1.5× the previous 20 sessions’ average volume.'],
@@ -81,11 +81,12 @@
       <p>Earlier period begins ${esc(r.start||'—')}. Only complete ten-session outcomes within each period count. Missing windows · ${a.gaps} earlier, ${b.gaps} later.</p>
       ${b.n?`<div class="sw-call">Later entries opened ${signed(b.gap/b.n)} vs signal close on average. Exits captured ${b.peakN?percent(b.captured/b.peakN):'—'} of upside on ${b.peakN} trades with a high above entry.</div>
       ${table(['Signal-day breadth','Signals','Win','Mean net'],Object.entries(b.by).map(([label,v])=>[esc(label),v.n,percent(100*v.wins/v.n),signed(v.sum/v.n,'%',2)]))}`:'<p>Insufficient later observations for a breakdown.</p>'}
+      <p><a href="https://github.com/breakoutcharts18-source/terminal/blob/main/validation/AUDIT.md" target="_blank" rel="noopener noreferrer">Independent NSE archive check · 17 Dec 2026 ↗</a></p>
       <details><summary>How the test works</summary>
       <p>Up to 126 sessions, split chronologically 2:1. Every day uses the same ranked, capped screen and that day’s breadth. Buy at the next open and exit at close ten. No stops. Deduct 0.30% round-trip charges and 0.05% slippage per side, measured on entry value. Actual costs vary.</p>
       <p>Mean net is expectancy per signal. Profit factor divides total net gains by absolute net losses. Each setup starts each period with ten equal cash balances. One invests per day, equally split across that list for ten sessions. Balances compound separately. Drawdown uses daily closing equity including open positions. Missing windows stay in cash. No replacement picks.</p>
       <p>A failed break means a close below the fixed pivot within five sessions of the first cross between signal day and day five. Exit capture divides positive gross gain by the largest intratrade gain, floored at zero. Breadth uses that day’s liquid universe.</p>
-      <p>Repeated signals and holdings overlap. Missing names, corporate actions and limited history can skew results. The later period rolls forward on each update. These are research simulations, not account performance.</p></details>`;
+      <p>Repeated signals and holdings overlap. Missing names, corporate actions and limited history can skew results. The later period rolls forward on each update. These simulations do not measure your own account.</p></details>`;
   }
   function dailyView(){
     const r=model.radar;
