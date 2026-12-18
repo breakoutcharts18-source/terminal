@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['validation/market.cjs']
+    paths: ['validation/market.cjs', 'validation/sources.py']
 permissions:
   contents: read
 jobs:
@@ -26,4 +26,5 @@ jobs:
           sparse-checkout: |
             bhav
             meta
+      - run: python3 validation/sources.py
       - run: node validation/market.cjs public-market
