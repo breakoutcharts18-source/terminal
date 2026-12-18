@@ -248,6 +248,17 @@ smoke = r"""
    check(failed&&!failed.ready&&stage(failed)==='Failed break'&&includes('list','Failed break'),'Contradictory risk label');
    const initialSymbol=selected;
    click('insights');
+   await until(()=>includes('tapeContent','Selection rules'),'No daily study');
+   const noOverflow=()=>check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Radar overflow '+innerWidth);
+   check(document.querySelectorAll('.dailyChoices button').length===9,'Missing daily choices');
+   for(const k of ['early','quiet','pull','volume','sectors','recent','earnings','vcp','ready']){
+     tool('[data-radar="'+k+'"]');noOverflow();
+   }
+   tool('[data-proof="history"]');
+   check(includes('tapeContent','Profit factor')&&includes('tapeContent','Max drawdown'),'Missing net outcomes');
+   tool('[data-radar="pull"]');noOverflow();
+   check(includes('tapeContent','Earlier period'),'Missing split verification');
+   tool('[data-proof="today"]');click('tp-rotation');
    await until(()=>includes('tapeContent','Industry momentum'),'No group study');
    click('tp-breaks');check(includes('tapeContent','Failure date'),'Breakout tracking');
    click('tp-setups');check(includes('tapeContent','Volume breakout'),'Setup history missing');

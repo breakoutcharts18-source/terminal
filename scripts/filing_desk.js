@@ -114,8 +114,9 @@ const reports=(()=>{
     }
     return kit.quote(qRecords.get(s),marketBySymbol.get(s));
   }
-  function runScan(){
-    if(mode!=='actual'||!selectedFilters()||scanning||Date.now()-lastScan<3600000)return;
+  function runScan(earnings=false){
+    if(scanning)return scanning;
+    if(mode!=='actual'||!earnings&&!selectedFilters()||Date.now()-lastScan<3600000)return;
     const keys=[...new Set(metrics.map(m=>kit.shard(m.symbol)))];
     if(!keys.length)return;
     const worker=async()=>{while(keys.length&&mode==='actual')await read('fund/'+keys.shift())};
@@ -124,6 +125,7 @@ const reports=(()=>{
       loaded=metrics.filter(m=>qRecords.get(m.symbol)?.automatic).length;
       if(mode==='actual'&&selectedFilters())filter();
     });
+    return scanning;
   }
   function coverage(){
     runScan();
@@ -133,6 +135,6 @@ const reports=(()=>{
     return [Array.from(qRecords.values()).filter(q=>q.automatic).length,owners.size,profiles.size,
       [...updates.values()].filter(d=>!d).length];
   }
-  return {load,ownership,price,coverage,diagnostics,owners,profiles,exportQuarters};
+  return {load,ownership,price,coverage,diagnostics,owners,profiles,exportQuarters,runScan};
 })();
-window.filingDesk={diagnostics:reports.diagnostics};
+window.filingDesk={diagnostics:reports.diagnostics,scan:()=>reports.runScan(true)};

@@ -86,7 +86,10 @@
       }
       paint();
       const [status,info]=await Promise.all([json(root+'main/status.json').catch(()=>null),json('./data/research-health.json').catch(()=>null)]);
-      if(info?.schema===2)manifest=info;
+      if(info?.schema===2){
+        manifest=info;
+        if($('tp-daily')?.getAttribute('aria-pressed')==='true')window.marketStudies?.render();
+      }
       for(const kind of files){
         const meta=manifest?.feeds?.[kind];
         const fresh=kit.updateStamp(status?.updated),pinned=kit.updateStamp(manifest?.updated);
@@ -186,7 +189,10 @@
       <p>Research checks every 30 minutes while the terminal is visible in actual mode. The source publishes on its own schedule. ${localOnly?'Storage is unavailable. Data may last only for this session.':''}</p>
       <p>Announcements, dates, sectors and pledges use the <a href="https://github.com/SandeepMandhan/ekdost-nse-data" target="_blank" rel="noopener noreferrer">EkDost mirror ↗</a>. Confirm changes against the exchange filings. The scheduled build checks file integrity and never receives browser records.</p>`;
   }
-  window.autoResearch={panel,health,refresh,sector:s=>row('industry',s)[0]?.name,
+  window.autoResearch={panel,health,refresh,get listings(){
+    if(!manifest?.checked||stale(manifest.checked)||!manifest.listings)return null;
+    return manifest.listings;
+  },sector:s=>row('industry',s)[0]?.name,
     reportCache:(key,value)=>key.startsWith('report:1:')?cached(key,value):Promise.resolve()};
   addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);setInterval(refresh,300000);
   setTimeout(refresh,500);

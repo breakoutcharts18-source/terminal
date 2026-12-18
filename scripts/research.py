@@ -1,4 +1,4 @@
-"""Check the public mirror on the scheduled Pages build. Publish integrity metadata only."""
+"""Check the public mirror on the scheduled Pages build. Publish integrity metadata and recent NSE listing dates."""
 import csv
 import datetime as dt
 import hashlib
@@ -55,6 +55,33 @@ def check(raw,kind):
         raise ValueError('Coverage too small')
     return {'rows':count,'latest':latest,'sha256':hashlib.sha256(raw).hexdigest()}
 
+LIST='https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv'
+
+def listings(raw,day,minimum=1000):
+    reader=csv.reader(io.StringIO(raw.decode('utf-8-sig'),newline=''),strict=True)
+    cols=[v.strip().upper() for v in next(reader)]
+    sy,series,listed=[cols.index(v) for v in ['SYMBOL','SERIES','DATE OF LISTING']]
+    recent={}
+    seen=set()
+    for row in reader:
+        if len(row)!=len(cols) or row[series].strip()!='EQ':
+            continue
+        s=row[sy].strip()
+        if not re.fullmatch(r'[A-Z0-9&_.-]{1,40}',s):
+            continue
+        try:
+            date=dt.datetime.strptime(row[listed].strip(),'%d-%b-%Y').date()
+        except ValueError:
+            continue
+        if s in seen:
+            raise ValueError('Duplicate EQ listing')
+        seen.add(s)
+        if 0<=(day-date).days<=220:
+            recent[s]=date.isoformat()
+    if len(seen)<minimum:
+        raise ValueError('Incomplete listing file')
+    return recent
+
 def build(dest):
     now=dt.datetime.now(IST).isoformat(timespec='seconds')
     result={'schema':2,'checked':now,'feeds':{}}
@@ -76,6 +103,11 @@ def build(dest):
                 print('Research feed',k,'unavailable',type(exc).__name__)
     except Exception as exc:
         print('Research revision unavailable',type(exc).__name__)
+    try:
+        result['listings']=listings(get(LIST),dt.date.fromisoformat(now[:10]))
+        print('NSE recent listings',len(result['listings']))
+    except Exception as exc:
+        print('NSE listing dates unavailable',type(exc).__name__)
     dest.parent.mkdir(parents=True,exist_ok=True)
     dest.write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')
     print('Research feed validation',len(result['feeds']),'of',len(FEEDS),'prices through',result.get('session'))

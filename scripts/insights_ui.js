@@ -6,7 +6,7 @@
   $('backtest').insertAdjacentHTML('beforebegin','<button id="insights">Insights</button>');
   $('mobileLab').insertAdjacentHTML('beforebegin','<button id="mobileInsights">Insights</button>');
   $('xDraw').insertAdjacentHTML('beforebegin','<button id="timeTravel" title="Replay daily candles without future prices">Replay</button>');
-  const titles={rotation:'Rotation',breaks:'Breakouts',setups:'Setups',execution:'Execution',feed:'Data health'};
+  const titles={daily:'Daily radar',rotation:'Rotation',breaks:'Breakouts',setups:'Setups',execution:'Execution',feed:'Data health'};
   const head=(label)=>`<div class="sw-head"><h2 id="tapeTitle">${esc(label)}</h2><button id="tapeClose">Close ×</button></div>`;
   const table=(cols,body)=>`<div class="sw-scroll"><table><thead><tr>${cols.map(t=>`<th>${t}</th>`).join('')}</tr></thead>
     <tbody>${body.map(row=>'<tr>'+row.map(v=>`<td>${v}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`;
@@ -26,9 +26,12 @@
       const sym=t.dataset.inspect;app.close();$('allTab').click();$('clearPreset').click();select(sym);window.studio.view('scan');
     }
     if(t.dataset.work){tab=t.dataset.work;render()}
+    if(t.dataset.radar){screenKey=t.dataset.radar;render()}
+    if(t.dataset.proof){resultsMode=t.dataset.proof==='history';render()}
     if(t.dataset.result){split=t.dataset.result;render()}
   });
   const show=()=>{if(!app.open)app.showModal()};
+  /* DAILY VIEW */
   function rotation(){
     const a=model.rotation;
     if(!a.length)return `<p class="sw-call">Waiting for sector coverage. ${esc(typeof referenceStatus==='string'?referenceStatus:'')} · ${model.mapped} / ${model.eligible} stocks mapped. Each group needs at least three aligned price histories.</p>`;
@@ -158,6 +161,7 @@
     if(tab==='execution'){execution();return}
     if(tab==='feed'){window.autoResearch?.health(host);return}
     if(!model){host.textContent=status;return}
+    if(tab==='daily'){host.innerHTML=dailyView();return}
     host.innerHTML=tab==='rotation'?rotation():tab==='breaks'?breaks():setups();
   }
   function open(which='rotation'){
@@ -192,7 +196,7 @@
       if(demo||typeof Worker==='undefined'){fallback();return}
       let url;
       try{
-        url=URL.createObjectURL(new Blob([studyTape.toString(),'\nonmessage=e=>postMessage(studyTape(...e.data))'],{type:'text/javascript'}));
+        url=URL.createObjectURL(new Blob([dailyRadar.toString(),'\n',studyTape.toString(),'\nonmessage=e=>postMessage(studyTape(...e.data))'],{type:'text/javascript'}));
         worker=new Worker(url);worker.onmessage=e=>finish(e.data);worker.onerror=fallback;
         worker.postMessage([universe,session,demo]);
       }catch{fallback()}finally{if(url)URL.revokeObjectURL(url)}
@@ -264,10 +268,15 @@
     }
     return svg+'</svg>';
   }
-  $('insights').onclick=$('mobileInsights').onclick=()=>open();
+  $('insights').onclick=$('mobileInsights').onclick=()=>open('daily');
+  $('swingPanel').insertAdjacentHTML('afterbegin','<button class="sw-link" id="dailyOpen">Daily radar &amp; results ↗</button>');
+  $('dailyOpen').onclick=()=>open('daily');
   $('timeTravel').onclick=replay;
   window.marketStudies={market,open,render,simulated};
   market();
-  function route(){if(location.hash==='#insights')open()}
+  function route(){
+    if(location.hash==='#insights')open();
+    if(location.hash==='#radar')open('daily');
+  }
   window.addEventListener('hashchange',route);window.addEventListener('load',route,{once:true});
 })();

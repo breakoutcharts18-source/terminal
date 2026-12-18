@@ -14,7 +14,9 @@ const files=fs.readdirSync(path.join(repo,'bhav')).flatMap(name=>{
   return m?[{name,d:m[3]+'-'+m[2]+'-'+m[1]}]:[];
 }).filter(x=>x.d<='2026-12-17').sort((a,b)=>a.d.localeCompare(b.d)).slice(-405);
 assert.equal(files.length,405);
-let resets=0,seen=0;
+let resets=0,seen=0,previous='';
+const causes={},segments=[],strict=new Map();
+function stop(x){if(x?.bars.length>=50)segments.push(x)}
 function finish(x){if(x?.bars.length>=50)episodes.push(x)}
 for(const {d,name} of files){
   const day=kit.parse(kit.csv(fs.readFileSync(path.join(repo,'bhav',name),'utf8'),d).rows,d);
@@ -24,14 +26,27 @@ for(const {d,name} of files){
     const last=x?.bars.at(-1)?.[4];
     // Stop at a split, bonus, suspect prior-close bridge or extreme gap.
     // Preserve older observations. Never join prices across the break.
-    if(x&&(splits.has(s+'/'+d)||!(prev>0)||Math.abs(prev/last-1)>.01||Math.abs(row[1]/last-1)>.35)){
+    const reason=!x?'':splits.has(s+'/'+d)?'action':!(prev>0)?'missing':
+      Math.abs(prev/last-1)>.01?(x.bars.at(-1)[0]===previous?'mismatch':'gap'):
+      Math.abs(row[1]/last-1)>.35?'jump':'';
+    let y=strict.get(s);
+    if(y&&(reason||y.bars.at(-1)[0]!==previous||Math.abs(prev-last)>Math.max(.011,last*.00005))){
+      stop(y);y=null;
+    }
+    if(!y){y={s,bars:[]};strict.set(s,y)}
+    y.bars.push(row);
+    if(reason){
+      causes[reason]=(causes[reason]||0)+1;
       finish(x);x=null;resets++;
     }
     if(!x){x={s,bars:[]};rows.set(s,x)}
     x.bars.push(row);seen++;
   }
+  previous=d;
 }
+for(const x of strict.values())stop(x);
 for(const x of rows.values())finish(x);
+console.log('RESETS',JSON.stringify(causes));
 const end=files.at(-1).d,study=studyTape(episodes,end,false);
 const view=radar(episodes,end,study.regimes,false);
 assert(view.ranked>100);
@@ -42,4 +57,12 @@ for(const [name,item] of Object.entries(view.panel)){
     console.log('OUTCOME',name,phase,JSON.stringify({n,days,win,mean,pf,total,dd,failed,crosses,gaps},
       (k,v)=>typeof v==='number'?+v.toFixed(3):v));
   }
+}
+
+const clean=radar(segments,end,studyTape(segments,end,false).regimes,false);
+console.log('STRICT ranks',clean.ranked);
+for(const [name,v] of Object.entries(clean.panel)){
+  const {n,days,win,mean,pf,total,dd,gaps}=v.later;
+  console.log('STRICT',name,JSON.stringify({n,days,win,mean,pf,total,dd,gaps},
+    (k,v)=>typeof v==='number'?+v.toFixed(3):v));
 }

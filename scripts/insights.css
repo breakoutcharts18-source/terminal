@@ -86,3 +86,29 @@
 .callsReview summary{font-weight:560;padding:9px 0;border-top:1px solid var(--edge)}
 .callsReview details.callChecks summary{padding-bottom:4px}
 .desk #researchBody .callsReview .externalCall>.reportSource{font-size:11px;color:var(--fg);border-left:2px solid var(--key);background:var(--tint);padding:6px 9px}
+#tape .dailyHead{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#tape .dailyChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:13px 0}
+#tape .dailyChoices button,#tape .dailyHead button{min-height:38px;font-size:12px}
+#tape .dailyChoices button{display:flex;align-items:center;justify-content:space-between;gap:4px;white-space:normal;text-align:left;padding:7px 10px}
+#tape .dailyChoices b{font-variant-numeric:tabular-nums;color:var(--key)}
+#tape .dailyList{display:grid;margin:10px 0 14px}
+#tape button.dailyPick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:7px 12px;align-items:center;text-align:left;width:100%;padding:11px;border:0;border-radius:0;border-top:1px solid var(--edge);font-size:12px;background:transparent;color:var(--fg);white-space:normal;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#tape .dailyPick>span:last-child{text-align:right}
+#tape .dailyPick strong{color:var(--key);font-size:14px}
+#tape .dailyPick small{color:var(--faint);font-size:11.5px}
+#tape .dailyPick small:last-child{display:block;margin-top:4px}
+#tape .dailyPick:hover,#tape .dailyPick:focus-visible{background:var(--tint)}
+#tape summary{font-size:12px;cursor:pointer;padding:12px 0;color:var(--key)}
+#tape .sw-main,#tapeContent{min-width:0;max-width:100%}
+#tape .tapeNav{display:flex;flex-wrap:wrap}
+#dailyOpen{width:100%;text-align:left;min-height:34px}
+@media(max-width:590px){
+  #tape .dailyChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tape .dailyChoices button{min-height:42px;font-size:11.8px;padding:6px}
+  #tape .dailyChoices button:last-child{grid-column:1/-1}
+  #tape button.dailyPick{grid-template-columns:1fr 1fr;padding:12px 3px;gap:6px}
+  #tape .dailyPick>span:nth-child(2){grid-column:1/-1;grid-row:2}
+  #tape .dailyPick>span:last-child{grid-row:1;grid-column:2}
+  #tape .tapeNav button{padding:8px}
+  #tape .dailyHead .sw-row{flex-wrap:wrap}
+}

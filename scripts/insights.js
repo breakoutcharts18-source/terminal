@@ -117,14 +117,15 @@ function studyTape(universe,asOf,demo){
   rotation.sort((a,b)=>b.prior-a.prior||a.name.localeCompare(b.name)).forEach((g,i)=>g.priorRank=i+1);
   rotation.sort((a,b)=>b.month-a.month||a.name.localeCompare(b.name)).forEach((g,i)=>{g.rank=i+1;g.move=g.priorRank-g.rank});
   breaks.sort((a,b)=>(b.failed||b.date).localeCompare(a.failed||a.date)||a.s.localeCompare(b.s));
-  return {rotation,breaks,matrix,regimes:stats,med,gaps,eligible:eligible.length,mapped:eligible.filter(x=>x.group).length};
+  const radar=typeof dailyRadar==='function'?dailyRadar(universe,asOf,stats,demo):null;
+  return {radar,rotation,breaks,matrix,regimes:stats,med,gaps,eligible:eligible.length,mapped:eligible.filter(x=>x.group).length};
 }
 
 const TradeStudy=(()=>{
   'use strict';
   function prepare(rows,series,demo){
     return rows.filter(x=>!x.excluded&&!x.unverifiedBridge&&series[x.symbol]?.length>=50).map((x,i)=>({
-      s:x.symbol,group:demo?['Demo · A','Demo · B','Demo · C'][i%3]:x.industry||'',rs:x.rs,delta:x.rsDelta,
+      s:x.symbol,verified:!!x.verified,group:demo?['Demo · A','Demo · B','Demo · C'][i%3]:x.industry||'',rs:x.rs,delta:x.rsDelta,
       bars:series[x.symbol].slice(-405)
     }));
   }

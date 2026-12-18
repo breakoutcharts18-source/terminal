@@ -17,7 +17,7 @@ def install(html,remote):
         swap("const previous=Math.max(lastAttempt,Date.parse(metadata.updated||'')||0);","const previous=lastAttempt;")
         swap("Use TejHQ historical data, daily NSE reports and the EkDost mirror for personal research?",
              "Enable automatic refresh for personal research? Uses TejHQ history, NSE reports and EkDost. Checks for new sessions while the site is open.")
-    swap('</head>','<style>'+read('insights.css')+'</style><script>'+read('insights.js')+'\n'+read('feeds.js')+'\n'+read('filing_data.js')+'\n'+read('call_insights.js')+'</script></head>')
+    swap('</head>','<style>'+read('insights.css')+'</style><script>'+read('daily_radar.js')+'\n'+read('insights.js')+'\n'+read('feeds.js')+'\n'+read('filing_data.js')+'\n'+read('call_insights.js')+'</script></head>')
     swap("window.studio?.market();filter();","window.studio?.market();window.marketStudies?.market();window.autoResearch?.refresh();window.swingPanel?.capture();filter();")
     swap("download.hidden=false;download.onclick=()=>{","""results.insertAdjacentHTML('beforeend',window.marketStudies?.simulated(logs,data)||'');
         download.hidden=false;download.onclick=()=>{""")
@@ -72,5 +72,5 @@ def install(html,remote):
    lastProviderCheck=Date.now();annualCache.clear();activityCache.clear();lastKey='';refreshProvider();
  }
  setInterval(refreshResearch,300000);document.addEventListener('visibilitychange',refreshResearch);""")
-    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js')+'</script></body></html>')
+    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js'))+'</script></body></html>')
     return html
