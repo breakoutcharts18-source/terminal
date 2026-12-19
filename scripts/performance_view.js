@@ -28,7 +28,7 @@
       }
       s.data=r;
     }catch{s.error=true}
-    finally{s.loading=false;if(tab==='setups')render()}
+    finally{s.loading=false;if(tab==='setups'||['daily','overview'].includes(tab)&&mode==='actual')render()}
   }
   app.addEventListener('change',e=>{
     const k=e.target.id==='histWindow'?'window':e.target.id==='histBreadth'?'state':'';

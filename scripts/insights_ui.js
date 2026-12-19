@@ -173,7 +173,7 @@
     }
     $('tapeMode').textContent=(mode==='demo'?'Synthetic demo':current()?'End of day':'Historical only · sync needed')+' · '+(session||'No prices')+' · '+(model?.regimes.at(-1)?.state||status);
     if(tab==='entries'){entryView(host);return}
-    if(tab==='setups'){historyView(host);return}
+    if(tab==='setups'){if(evidenceMode)edgePanel(host);else{historyView(host);host.insertAdjacentHTML('afterbegin',edgeSwitch())}return}
     if(tab==='execution'){execution();return}
     if(tab==='feed'){window.autoResearch?.health(host);return}
     if(tab==='overview'&&(!session||!current())){host.innerHTML=overview();return}
@@ -318,7 +318,7 @@
     if(['#insights','#markets'].includes(location.hash))open();
     if(location.hash==='#radar')open('daily');
     if(location.hash==='#entries')open('entries');
-    if(location.hash==='#performance')open('setups');
+    if(['#performance','#evidence'].includes(location.hash)){evidenceMode=location.hash==='#evidence';chosenBreadth='';open('setups')}
   }
   window.addEventListener('hashchange',route);window.addEventListener('load',route,{once:true});
 })();

@@ -416,6 +416,14 @@ smoke = r"""
    fill('histWindow','100s');tool('[data-hist-hold="40"]');noOverflow();
    check(includes('tapeContent','100 trading sessions')&&includes('tapeContent','+4.21%'),'Trading sessions or hold');
    fill('histBreadth','Weak breadth');check(includes('tapeContent','-3.12%'),'Signal-day filter');
+   tool('[data-edge-view="long"]');noOverflow();
+   tool('[data-edge-state="Broad strength"]');tool('[data-edge-key="vcp"]');noOverflow();
+   check(includes('tapeContent','Favourable history')&&includes('tapeContent','+2.17%'),'Broad VCP study');
+   tool('[data-edge-state="Mixed breadth"]');tool('[data-edge-key="pull"]');noOverflow();
+   check(includes('tapeContent','No setup clears')&&includes('tapeContent','2/5'),'Mixed evidence or year count');
+   tool('[data-edge-state="Weak breadth"]');noOverflow();
+   check(includes('tapeContent','No setup clears')&&includes('tapeContent','Forward test'),'Weak breadth check');
+   tool('[data-edge-view="recent"]');check(includes('tapeContent','-3.12%'),'Recent state lost');
    window.fetch=preEntryFetch;
    click('tapeClose');click('journalBtn');click('jExecution');await until(()=>includes('tapeContent','Next open'),'Execution study missing');
    click('tapeClose');click('healthOpen');check(includes('tapeContent','Industry labels'),'Data health missing');

@@ -171,6 +171,7 @@ function overview(){
       <div><small>Above 50-day average</small><strong>${pct(t.p50)}</strong><small>5 days · ${signed(view.delta50,' pp')}</small></div>
       <div><small>Monthly highs / lows</small><strong>${highs?highs.hi+' / '+highs.lo:'—'}</strong><button class="sw-link" data-result="Failed" data-work="breaks">${failures.size} failed breaks ↗</button></div>
     </div>
+    ${edgeStrip()}
     <div class="briefColumns"><div class="briefPanel" data-market-list="${category}">
       <div class="briefHeading"><h3>Your shortlist</h3><button id="briefRules" class="sw-link">Swing rules ↗</button></div>
       <p>${esc(board.description)}</p>

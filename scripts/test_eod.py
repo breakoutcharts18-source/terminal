@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run('node','scripts/test_insights.cjs')
     run('node','scripts/test_daily_radar.cjs')
     run('node','validation/test_entries.cjs')
+    run('node','validation/test_edge.cjs')
     run('node','validation/test_performance.cjs',str(personal))
     run('python3','validation/test_sources.py')
     run('python3','scripts/test_radar_sources.py')

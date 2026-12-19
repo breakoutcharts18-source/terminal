@@ -6,6 +6,7 @@ const {execFileSync}=require('node:child_process');
 const R=require('./entries.cjs'),Swing=require('../scripts/swing_engine.js');
 const {studyTape}=require('../scripts/insights.js'),dailyRadar=require('../scripts/daily_radar.js');
 const loadPrices=require('./prices.cjs');
+const Edge=require('./edge_forward.cjs');
 const published='https://breakoutcharts18-source.github.io/terminal/data/forward.json';
 const json=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 function source(kind,input,seconds){
@@ -21,6 +22,10 @@ function validate(report){
   assert(report?.schema===1&&report.rule===R.ruleID(),'Changed rule version. Preserve prior trial.');
   assert(/^20\d\d-\d\d-\d\d$/.test(report.end)&&report.history&&report.forward);
   R.verify(report.ledger);
+  if(report.edge){
+    Edge.verify(report.edge);
+    assert(report.edge.through===report.end);
+  }
   return report;
 }
 function choose(local,remote){
@@ -30,6 +35,10 @@ function choose(local,remote){
   const a=local.ledger,b=remote.ledger;
   for(let j=0;j<Math.min(a.length,b.length);j++)assert.equal(a[j].seal,b[j].seal,'Divergent records');
   if(a.length!==b.length)return a.length>b.length?local:remote;
+  if(local.end===remote.end){
+    const left=local.edge?.last||'',right=remote.edge?.last||'';
+    if(left!==right)return left>right?local:remote;
+  }
   return local.end>=remote.end?local:remote;
 }
 async function prior(cache){
@@ -85,14 +94,20 @@ function report(repo,old,health,now,revision){
   const current=old?.ledger||[];
   const ledger=end===expected?R.extend(current,today,revision,new Date()):current;
   console.log('Study through',end,'expected',expected,'ranked',view.ranked,'prospective closes',ledger.length);
-  const base={schema:1,rule:R.ruleID(),calendar,end,ledger,checked:now.toISOString(),expected,
+  const base={schema:1,rule:R.ruleID(),breadth:today.state,calendar,end,ledger,checked:now.toISOString(),expected,
     verified:!!health.eq_digests?.[end],revision,ranked:view.ranked,from:days[0],fee:R.fee};
-  if(old?.end===end&&ledger.length===current.length&&old.bench===days.length&&!old.retained){
-    return {...old,...base,revision:old.revision,verified:old.verified};
+  if(old?.end===end&&(old.edge?.last===end||end===Edge.cutoff)&&ledger.length===current.length&&old.bench===days.length&&!old.retained){
+    const edge=old.edge||Edge.empty();
+    console.log('Prospective baskets',edge.closes,'closes',edge.pending.length,'active dates',edge.closed.length,'settled');
+    return {...old,...base,edge,revision:old.revision,verified:old.verified};
   }
   let index={};
   try{index=source('index',days,140)}catch(e){console.log('Index unavailable',e.message.slice(0,70))}
   console.log('Nifty 500 exact dates',Object.keys(index).length,'of',days.length);
+  if(end>=Edge.cutoff){
+    base.edge=Edge.advance(old?.edge,today,days,segments,index,revision,new Date(),end===expected);
+    console.log('Prospective baskets',base.edge.closes,'closes',base.edge.pending.length,'active dates',base.edge.closed.length,'settled');
+  }
   const history=R.summarize(picks,days,index,true);
   for(const m of R.modes){
     const v=history['vcp|10|'+m+'|All'];

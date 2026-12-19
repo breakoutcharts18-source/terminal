@@ -100,8 +100,10 @@
       ${live?`<button class="sw-link" data-result="Failed" data-work="breaks">${failures} failed today →</button>`:''}</div>
       ${resultsMode?resultsView(r):!live?'<p class="sw-call">Daily lists paused. Sync the latest session. Historical results remain available.</p>':(()=>{
         const [rows,info]=item?[item.rows,'']:liveRows(r,screenKey);
-        return `<div class="dailyChoices">${Object.keys(radarLabels).map(k=>`<button data-radar="${k}" class="${k===screenKey?'sw-active':''}" aria-pressed="${k===screenKey}">${radarLabels[k][0]} <b>${r.panel[k]?.rows.length??'›'}</b></button>`).join('')}</div>
+        const evidence=liveChecks();
+        return `<div class="dailyChoices">${Object.keys(radarLabels).map(k=>`<button data-radar="${k}" class="${k===screenKey?'sw-active':''}${evidence?.[k]?.highlight?' edgeGood':''}" aria-pressed="${k===screenKey}"><span>${radarLabels[k][0]}${evidence?.[k]?.highlight?'<small>Favourable history</small>':''}</span> <b>${r.panel[k]?.rows.length??'›'}</b></button>`).join('')}</div>
           <div class="sw-row sw-between"><h3>${labels[0]} · ${rows.length} of up to ${r.caps[screenKey]||10}</h3><em>${r.ranked} RS histories</em></div>
+          ${item?edgeStrip(screenKey):''}
           <p>${labels[1]}</p>${info?`<p role="status">${esc(info)}</p>`:''}
           ${signalsList(rows,screenKey)}
           <details><summary>Selection rules</summary>

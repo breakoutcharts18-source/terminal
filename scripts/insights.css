@@ -151,3 +151,21 @@
  #tape .histReport td,#tape .histReport th{padding:9px 6px}
  #tape .histReport td:first-child{max-width:105px;white-space:normal}
 }
+#tape .edgeSwitch button[aria-pressed=true],#tape .edgeStates button[aria-pressed=true]{background:var(--tint);color:var(--key);border-color:var(--key)}
+#tape .edgeLine{display:flex;flex-wrap:wrap;gap:6px 13px;align-items:center;padding:9px 0;border-bottom:1px solid var(--edge);font-size:12px}
+#tape .edgeLine>span{color:var(--faint)}
+#tape .edgeLine>button:last-child{margin-left:auto}
+#tape .dailyChoices .edgeGood{border-left:3px solid var(--key)}
+#tape .dailyChoices .edgeGood small{display:block;color:var(--key);font-size:10px}
+#tape .edgeView .sw-scroll{max-height:none}
+#tape .edgeView td:first-child,#tape .edgeView th:first-child{position:sticky;left:0;background:var(--pane);z-index:1}
+#tape .edgeView td button{white-space:normal;text-align:left;padding:4px 0}
+#tape .edgeView td button[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px}
+#tape .edgeView table{font-variant-numeric:tabular-nums}
+#tape .edgeForward{border:1px solid var(--edge);border-radius:9px;padding:12px}
+#tape .edgeForward p{margin:5px 0}
+@media(max-width:650px){
+ #tape .edgeView td,#tape .edgeView th{padding:8px 6px}
+ #tape .edgeView td:first-child{min-width:88px;max-width:106px}
+ #tape .edgeStates button,#tape .edgeSwitch button{padding:7px 8px;font-size:11px;flex:1;white-space:normal}
+}

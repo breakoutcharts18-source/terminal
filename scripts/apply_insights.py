@@ -1,5 +1,6 @@
 """Install daily research, historical studies and price-only replay into both builds."""
 from pathlib import Path
+import json
 
 def install(html,remote):
     def read(name):
@@ -77,8 +78,12 @@ def install(html,remote):
  setInterval(refreshResearch,300000);document.addEventListener('visibilitychange',refreshResearch);""")
     engine=(Path(__file__).parent.parent/'validation'/'entries.cjs').read_text(encoding='utf8')
     shared=engine[engine.index('function triggers('):engine.index('function bucket(')]
+    historical=json.loads((Path(__file__).resolve().parent.parent/'data'/'edge-history.json').read_text())
+    assert len(historical['blocks'])==5 and historical['h']==20
+    blocks=json.dumps(historical,separators=(',',':')).replace('<',r'\u003c')
+    evidence=read('edge.js')+'\n'+read('edge_view.js').replace('/* HISTORICAL BLOCKS */null',blocks)
     forward=read('forward_matches.js').replace('/* ENTRY MATH */',shared)+'\n'+read('forward_view.js')
-    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+read('markets.js')+'\n'+read('performance_view.js')+'\n'+forward)+'</script></body></html>')
+    swap('</body></html>','<script>'+read('auto_research.js')+'</script><script>'+read('insights_ui.js').replace('/* DAILY VIEW */',read('radar_view.js')+'\n'+read('markets.js')+'\n'+read('performance_view.js')+'\n'+forward+'\n'+evidence)+'</script></body></html>')
     # The legacy single-file template is shared with the feed builders. Strip
     # the retired market import screens in both deployed browser variants.
     section('<summary aria-label="Data and tools">','</div></header>',"""<summary aria-label="Tools">Tools <span aria-hidden="true">⌄</span></summary>

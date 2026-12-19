@@ -11,7 +11,7 @@
         if(r.schema!==1||!/^20\d\d-\d\d-\d\d$/.test(r.end)||!Array.isArray(r.ledger)||
            r.ledger.length>60||!r.history||!r.forward||r.fee!==.4)throw Error('Invalid study');
         trial.value=r;
-      }).catch(()=>trial.err=true).finally(()=>{trial.reading=false;if(tab==='entries')render()});
+      }).catch(()=>trial.err=true).finally(()=>{trial.reading=false;if(tab==='entries'||tab==='setups'&&evidenceMode||['daily','overview'].includes(tab)&&mode==='actual')render()});
   }
   app.addEventListener('change',ev=>{
     const id=ev.target.id;
