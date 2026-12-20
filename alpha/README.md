@@ -18,11 +18,25 @@ We excluded windows crossing into 2020 or 2024. The later period is a historical
 
 ## Integrity checks
 
-Of 61,000 liquid universe slots across 122 dates, 1,369 had history gaps, 816 lacked a matching eligible identity, 842 had flagged histories and 616 were outside EQ or flat. Of 57,357 eligible observations, 74 lacked an eligible next open, 833 had identity or session gaps, 717 had flagged actions or jumps and 112 ended flat within the final day's range. These 1,736 are unclassified. Assigning all unresolved outcomes first to misses and then to hits puts the later doubling frequency between 4.92% and 7.26%.
+Of 61,000 liquid universe slots across 122 dates, 1,369 had history gaps, 816 fell outside the INE identifier proxy, 842 had flagged histories and 616 were outside EQ or flat. Of 57,357 eligible observations, 74 lacked an eligible next open, 833 had identity or session gaps, 717 had flagged actions or jumps and 112 ended flat within the final day's range. These 1,736 are unclassified. Assigning all unresolved outcomes first to misses and then to hits puts the later doubling frequency between 4.92% and 7.26%.
 
 The 2,973-session calendar including 2012 warmup was cross-checked against Yahoo NIFTY 50 history and [index archives](https://github.com/VatsalSin/Stock-Market-Indices-Dataset), with special sessions on 1 February 2020, 14 November 2020 and 12 November 2023 checked separately. The calendar digest locks this reconstruction. Exchange certification remains open.
 
 The [original audit](BASELINE.md) had five questionable exits. Three securities continued under the same ISIN in BE. We follow those prices for discovery only. The missing ESSAROIL quote ([exit notice](https://www.bseindia.com/xml-data/corpfiling/CorpAttachment/2016/2/0A5854E1_0389_40E7_8D3E_685DC087DF90_165210.pdf)) and zero-range ADANIGREEN exit remain unfilled. No earlier simulated fills were rewritten.
+
+## Independent calculation and trading-series check
+
+A second calculation from the same archive reproduced all **55,621** complete observations across **1,365** security identifiers and **122** monthly dates. It joined by date and ISIN, recomputed the next open, highest close and final close from raw prices and adjustment factors, and checked all three target classifications. It also verified each signal's identity interval and 63-session turnover against the dated membership file. The last outcome was 26 December 2023. Both calculations use the same provider, so a shared error in the archive could still affect them.
+
+In 841 observations the same security traded outside the EQ series during the next 120 sessions. We excluded those observations in a separate check and matched winners and failures again. The seven measures still failed the consistency checks at every threshold.
+
+| Gain | 2013–19 · 35,408 EQ-only paths | 2020–23 · 19,372 EQ-only paths | Matched pairs |
+|---|---:|---:|---:|
+| 20% | 14,894 (42.06%) | 10,492 (54.16%) | 21,610 |
+| 50% | 4,690 (13.25%) | 4,033 (20.82%) | 7,106 |
+| 100% | 913 (2.58%) | 885 (4.57%) | 1,362 |
+
+The observed doubling rate in 2020–23 fell from 5.03% to 4.57% under this restriction. A future trading-series change is unknown at the signal date. This sensitivity check uses hindsight and cannot serve as an entry filter. The original study, exclusions and Terminal rankings are unchanged.
 
 ## Reproduction
 
@@ -32,9 +46,10 @@ Use Python 3.12 on Linux and a private directory outside the checkout. Review th
 python3 -m pip install -r alpha/requirements.txt
 python3 -m unittest discover -s alpha
 OPENBLAS_NUM_THREADS=1 python3 alpha/winners.py --private "$HOME/.local/share/terminal-alpha" --fetch
+OPENBLAS_NUM_THREADS=1 python3 alpha/verify_winners.py --private "$HOME/.local/share/terminal-alpha"
 ```
 
-The private output is `winners.json`. Terminal displays a frozen aggregate under Markets → Performance. The daily refresh leaves the research sample unchanged.
+The study writes `winners.json` privately. The optional verification command runs offline against the same cache and saves the separate aggregate `winner_audit.json` on success. Terminal displays a frozen aggregate under Markets → Performance. The daily refresh leaves the research sample unchanged.
 
 ## Winner minus matched failure
 
