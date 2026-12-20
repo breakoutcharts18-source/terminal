@@ -7,6 +7,37 @@
 .desk #summary.sw-band{background:var(--edge);border-bottom:1px solid var(--edge)}
 .desk .sw-band button{padding:10px 15px;gap:4px}
 .desk #summary b{font-weight:640}
+/* Market condition stays legible without colour, including on narrow screens. */
+.desk [data-condition]{--signal:var(--faint)}
+.desk [data-condition=strong]{--signal:#09684a}
+.desk [data-condition=mixed]{--signal:#865000}
+.desk [data-condition=weak]{--signal:#af2c3f}
+html[data-theme=dark] .desk [data-condition=strong]{--signal:#64deb0}
+html[data-theme=dark] .desk [data-condition=mixed]{--signal:#ffcb68}
+html[data-theme=dark] .desk [data-condition=weak]{--signal:#ff8b94}
+.desk #summary #marketCondition,.desk #conditionReport{
+ background:var(--pane);background:color-mix(in srgb,var(--signal) 9%,var(--pane));
+}
+.desk #summary #marketCondition{color:var(--signal);box-shadow:inset 0 -2px var(--signal)}
+.desk #summary #marketCondition small{color:inherit;background:none}
+.desk #summary #marketCondition:is(:hover,:focus-visible){outline:2px solid var(--signal);outline-offset:-2px}
+.desk #marketCondition b::before,.desk #conditionReport strong::before{
+ content:"";display:inline-block;width:.55em;height:.55em;margin-right:.48em;border-radius:50%;background:currentColor;vertical-align:.08em;
+}
+.desk #conditionReport{padding:15px 18px;border-radius:10px;border-left:3px solid var(--signal);margin:12px 0}
+.desk #conditionReport strong{color:var(--signal);font-size:20px;letter-spacing:-.45px}
+.desk #conditionReport p{color:var(--fg);line-height:1.55;margin:7px 0}
+.desk #conditionReport details{margin-top:10px}
+.desk #conditionReport summary{font-size:12px;font-weight:600;color:var(--signal)}
+.desk .conditionReadings{display:flex;flex-wrap:wrap;gap:10px 28px;padding:6px 0;color:var(--faint);font-size:12px}
+.desk .conditionReadings b{display:block;margin-top:3px;font-size:16px;color:var(--fg)}
+.desk .conditionReadings em{font-size:12px}
+@media(max-width:500px){
+ .desk #summary #marketCondition b{font-size:clamp(10px,3.2vw,12px)}
+ .desk #conditionReport{padding:12px}
+ .desk #conditionReport strong{font-size:17px}
+ .desk .conditionReadings{gap:10px 16px}
+}
 .desk .side .screenTabs{gap:1px;background:var(--pad);padding:3px;border-radius:8px}
 .desk .side .screenTabs button{font-size:12px;border:0;background:transparent;color:var(--faint)}
 .desk .side .screenTabs button.active{background:var(--pane);color:var(--key);box-shadow:0 1px 3px #0001}

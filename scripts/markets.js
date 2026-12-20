@@ -165,7 +165,7 @@ function overview(){
   const momentum=model.rotation.slice(0,3);
   return `<div id="marketOverview">
     <div class="briefHero">
-      <div><small>${dateLabel} · ${esc(session)}</small><h2>${demo?'Sample market':esc(view.state)}</h2>
+      <div><small>${dateLabel} · ${esc(session)}</small><h2>${demo?'Sample market':esc(window.swingUI.marketLabel(view.state))}</h2>
       <small>${view.eligible.toLocaleString('en-IN')} liquid stocks</small></div>
       <div><small>Above 20-day average</small><strong>${pct(t.p20)}</strong><div class="briefBars" aria-label="Breadth over recent sessions">${barView}</div></div>
       <div><small>Above 50-day average</small><strong>${pct(t.p50)}</strong><small>5 days · ${signed(view.delta50,' pp')}</small></div>

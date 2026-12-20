@@ -171,7 +171,7 @@
       b.classList.toggle('sw-active',b.dataset.work===tab);
       b.setAttribute('aria-pressed',String(b.dataset.work===tab));
     }
-    $('tapeMode').textContent=(mode==='demo'?'Synthetic demo':current()?'End of day':'Historical only · sync needed')+' · '+(session||'No prices')+' · '+(model?.regimes.at(-1)?.state||status);
+    $('tapeMode').textContent=(mode==='demo'?'Synthetic demo':current()?'End of day':'Historical only · sync needed')+' · '+(session||'No prices')+' · '+(window.swingUI.marketLabel(model?.regimes.at(-1)?.state)||status);
     if(tab==='entries'){entryView(host);return}
     if(tab==='setups'){if(evidenceMode)edgePanel(host);else{historyView(host);host.insertAdjacentHTML('afterbegin',edgeSwitch())}return}
     if(tab==='execution'){execution();return}
@@ -297,7 +297,11 @@
   $('swingPanel').insertAdjacentHTML('afterbegin','<button class="sw-link" id="dailyOpen">Daily radar &amp; results ↗</button>');
   $('dailyOpen').onclick=()=>open('daily');
   $('timeTravel').onclick=replay;
-  window.marketStudies={market,open,render,simulated,calendar,applyList,markPosition,leaveList,get browsing(){return !!review}};
+  function openConditionEvidence(state){
+    if(!E.states.includes(state))return;
+    chosenBreadth=state;evidenceMode=true;open('setups');
+  }
+  window.marketStudies={market,open,openConditionEvidence,render,simulated,calendar,applyList,markPosition,leaveList,get browsing(){return !!review}};
   market();
   // An open dashboard must pause at the next close even when every price
   // provider is delayed. Refresh also runs after waking a sleeping tab.

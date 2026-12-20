@@ -202,6 +202,9 @@ smoke = r"""
      await until(()=>{window.autoResearch.panel(targetPanel,'TEST','finance');return targetPanel.textContent.includes('Call or meeting notice')&&targetPanel.textContent.includes('45.00%')},'Automatic research worker failed');
      check(window.autoResearch.calendar(['TEST']).status.includes('Archived file'),'Retained events shown as fresh');
      check(includes('summary','Stale data')&&metrics.every(x=>x.stale&&!x.three&&!x.vcp),'Stale signal leaked');
+     click('marketCondition');
+     check($('marketCondition').dataset.condition==='neutral'&&includes('conditionReport','Stale data')&&!$('conditionEvidence'),'Stale condition leaked');
+     click('swClose');
      click('swingTab');
      check(!filtered.length&&$('scSave').disabled&&includes('scStatus','Sync'),'Stale Swing results');
      click('scReview');
@@ -466,7 +469,39 @@ smoke = r"""
    check(document.documentElement.scrollWidth<=innerWidth+2,'Chart overflow');
    document.querySelector('#summary button').click();
    check(includes('swTitle','Market breadth'),'Breadth did not open');
-   click('swClose');click('swGoPlan');
+   check(includes('conditionReport','Sample only')&&!$('conditionEvidence'),'Sample classified as live');
+   {
+     const saved=metrics,priorMode=mode,date=Swing.expected(),colors=new Set();
+     const sample=(p20,p50,prior,hi,lo)=>Array.from({length:100},(_,i)=>({
+       date,quality:true,swing:{held:0,cross:0,h21:+(i<hi),l21:+(i>=100-lo),
+         hist:Array.from({length:6},(_,j)=>[new Date(Date.parse(date)-j*86400000).toISOString().slice(0,10),
+           +(i<(j===5?prior:p20)),+(i<p50)])}
+     }));
+     mode='actual';metrics=[];swingUI.market();
+     check(includes('conditionReport','No prices')&&!$('conditionEvidence'),'Empty refresh left a live condition');
+     metrics=sample(80,70,60,10,2).slice(0,29);swingUI.market();
+     check(includes('conditionReport','Limited sample')&&!$('conditionEvidence'),'Small sample classified');
+     click('swClose');
+     for(const [tone,title,key,values] of [
+       ['strong','Strong Market','Broad strength',[55,50,55,11,10]],
+       ['mixed','Mixed Market','Mixed breadth',[42,49,47,10,15]],
+       ['weak','Weak Market','Weak breadth',[39,44,40,10,11]]]){
+       metrics=sample(...values);swingUI.market();
+       const card=$('marketCondition'),label=card.querySelector('b');
+       check(card.dataset.condition===tone&&label.textContent===title&&label.scrollWidth<=label.clientWidth+1,'Market card '+tone+' at '+innerWidth);
+       colors.add(getComputedStyle(card).color);
+       click('marketCondition');
+       const panel=$('conditionReport');
+       check(panel.dataset.condition===tone&&panel.querySelector('strong').textContent===title&&panel.scrollWidth<=panel.clientWidth+1,'Condition report '+tone);
+       check(panel.querySelector('.conditionReadings').textContent.includes(values[3]+' / '+values[4]),'Wrong monthly extremes');
+       click('conditionEvidence');
+       check($('tape').open&&document.querySelector('[data-edge-state][aria-pressed=true]')?.dataset.edgeState===key,'Setup evidence mismatch '+tone);
+       noOverflow();click('tapeClose');
+     }
+     check(colors.size===3,'Condition colours indistinguishable');
+     metrics=saved;mode=priorMode;swingUI.market();
+   }
+   click('swGoPlan');
    check($('researchPlan').getBoundingClientRect().width>0,'Hidden planner');
    for(const [key,v] of Object.entries({capital:100000,risk:0.5,cap:20,entry:100,stop:98}))fill('sp-'+key,v);
    check(includes('spSize','200 shares'),'Position size');

@@ -31,9 +31,9 @@
     if(!all)return '<div class="edgeLine"><span>'+(trial.reading||historyStudy.loading?'Checking setup history…':'Highlights paused until reports match the close.')+'</span>'+button+'</div>';
     if(selectedKey&&all[selectedKey]){
       const v=all[selectedKey];
-      return `<div class="edgeLine"><span><b>${v.status}</b> · ${state} · 5Y average ${signed(v.five.mean,'%',2)} over 20 sessions · ${v.years}/5 years passed</span>${button}</div>`;
+      return `<div class="edgeLine"><span><b>${v.status}</b> · ${window.swingUI.marketLabel(state)} · 5Y average ${signed(v.five.mean,'%',2)} over 20 sessions · ${v.years}/5 years passed</span>${button}</div>`;
     }
-    return `<div class="edgeLine"><span>20-session study · ${state}</span>
+    return `<div class="edgeLine"><span>20-session study · ${window.swingUI.marketLabel(state)}</span>
       ${keys.length?keys.map(k=>'<button class="sw-link" data-edge-list="'+k+'">'+radarLabels[k][0]+' ('+model.radar.panel[k].rows.length+')</button>').join(''):'<b>No setup clears the checks</b>'}
       ${button}</div>`;
   }
@@ -59,13 +59,13 @@
     $('tapeMode').textContent='Setup evidence · 20 sessions · 0.40% round-trip cost';
     host.innerHTML=edgeSwitch()+`<section class="edgeView">
       <div class="sw-row sw-between"><b>${label}</b><button class="sw-link" id="refreshEdge">Refresh</button></div>
-      <div class="sw-row edgeStates">${E.states.map(s=>'<button data-edge-state="'+s+'" aria-pressed="'+(s===state)+'">'+s+'</button>').join('')}${chosenBreadth&&automatic?'<button class="sw-link" data-edge-state="auto">Use market</button>':''}</div>
+      <div class="sw-row edgeStates">${E.states.map(s=>'<button data-edge-state="'+s+'" aria-pressed="'+(s===state)+'">'+window.swingUI.marketLabel(s)+'</button>').join('')}${chosenBreadth&&automatic?'<button class="sw-link" data-edge-state="auto">Use market</button>':''}</div>
       <div class="sw-call"><b>${mood}</b>${names.length?' · '+names.join(' · '):''}
         <p>${names.length?'Historical results only. Check the separate forward record below.':'The shortlist stays available in its original order.'}</p></div>
       <p>Average net return per signal from the next open to close 20. The smaller number is the difference from the Nifty 500 on matching dates. Select any setup for its yearly results.</p>
       ${table(['Setup','5 years','3 years','Years passed','Signal days','Forward'],rows.map(([k,r])=>[
           rowLink(k),stat(r.five),stat(r.three),r.years+'/5',fmt(r.five.days,0),forwardText(r.forward)]))}
-      <div class="sw-row sw-between"><strong>${radarLabels[key][0]} · ${state}</strong><span>${v.status}</span></div>
+      <div class="sw-row sw-between"><strong>${radarLabels[key][0]} · ${window.swingUI.marketLabel(state)}</strong><span>${v.status}</span></div>
       <p>${fmt(v.five.n,0)} completed signals · ${fmt(v.five.missing,0)} missing · ${fmt(v.five.matched,0)} matched to the index</p>
       ${table(['Year ending','Avg net','vs Nifty 500','Win rate','Signals','Max drawdown'],v.rows.map((s,i)=>[
         fixedStudy.blocks[i].end,net(s.mean),pp(s.edge),finite(s.win)?fmt(s.win,1)+'%':'—',s.n,finite(s.dd)?fmt(s.dd,2)+'%':'—']))}
