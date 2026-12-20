@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run('python3','scripts/apply_theme.py',str(personal))
     assert 'id="swingDesk"' in personal.read_text() and 'id="journalBtn"' in personal.read_text()
     run('node','scripts/test_swing.cjs')
+    run('node','scripts/test_smart_money.cjs')
     run('node','scripts/test_screen.cjs')
     run('node','scripts/test_insights.cjs')
     run('node','scripts/test_daily_radar.cjs')

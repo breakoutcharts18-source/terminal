@@ -135,5 +135,5 @@ def install(html,remote):
         section('const runSync=(manual,rebuild=false)=>','})();\n\n// Company research records',read('refresh_prices.js'))
         swap('See Data & tools → EOD data terms.', 'See Tools → Backup & storage → EOD data terms.')
     swap('</head>', '<style>'+read('onboarding.css')+read('workspace.css')+'</style></head>')
-    swap('</body></html>', '<script>'+read('onboarding.js')+'</script></body></html>')
+    swap('</body></html>', '<script>'+read('onboarding.js')+'</script><script>'+read('smart_money.js')+'</script></body></html>')
     return html

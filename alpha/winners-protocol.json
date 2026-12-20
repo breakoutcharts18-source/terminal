@@ -1,0 +1,15 @@
+{
+ "id":"ALPHA-002.v1",
+ "scope":"Historical case-control discovery only. Never rank a live security.",
+ "snapshot":"8b4159592443c6773da8aa602d93e8ba9bf046a6",
+ "calendar_sha256":"9cadb37ba9cc87350739048f0a237adbbb66cc5b60b2f0d42ae5754530ad372e",
+ "dates":"2012 warmup. Monthly signal closes 2013-19 and 2020-23, purge crossing outcomes. No outcomes after 2023.",
+ "eligibility":"NSE EQ, INE proxy, contemporaneous liquidity 500, 127 consecutive bars, no flat signal day. Follow same ISIN across EQ/BE/BZ and symbol changes. Never silently stitch changes of ISIN.",
+ "event":"First 120 exchange sessions starting next EQ open. Require a complete same-ISIN price path, non-flat entry and terminal day, no unexplained large adjusted moves or complex actions. Maximum adjusted CLOSE relative to adjusted entry OPEN. Nested thresholds, not fills.",
+ "thresholds":[20,50,100],
+ "failure":"Never reached threshold AND session 120 close no higher than entry. Sensitivity: any non-hit.",
+ "match":"Nearest with replacement by sum of squared scaled differences on same signal date. Absolute calipers 10 percentage points of 63-session momentum, 1 point of 20-session average daily range, factor 3 of trailing 20-session average rupee turnover proxy. ISIN tie break. Also test first matched observation per winner ISIN per split.",
+ "features":["21-session return (%)","distance from 126-session high (%)","10-session range (%)","5 over preceding 50 session average rupee turnover (x)","last close position in daily range (%)","above 50-day average (percent of observations)","20 vs prior 20 average daily range (x)"],
+ "criterion":"Report paired mean differences and six-month circular block bootstrap intervals. Primary family 7 features x 3 thresholds x 2 periods. Bonferroni 95% family intervals, 30000 draws. Flag only if both intervals exclude zero in the same direction, sensitivity signs agree, >=100 distinct matched winners, >=24 active months, >=50% match coverage per period. Always exploratory. No strategy promotion.",
+ "censoring":"Count unusable outcomes separately. Check sensitivity to unresolved outcomes using worst case frequency bounds. No PIT sectors or issuer fundamentals in these tests."
+}

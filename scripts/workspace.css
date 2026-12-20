@@ -139,3 +139,13 @@ html[data-theme=dark] .desk [data-condition=weak]{--signal:#ff8b94}
  .desk header #deskNav button{font-size:11px}
  #tape .briefHero{padding:9px}
 }
+
+.desk #smcPanel{flex:none;padding:6px 16px 9px}
+.desk.focusChart #smcPanel{display:none}
+.desk #smcPanel>summary,.alphaReport>summary{cursor:pointer;color:var(--key,var(--green));font-weight:600}
+.desk #smcPanel>summary{font-size:12px}
+.alphaReport{margin:12px 0;padding:12px;border:1px solid var(--edge,var(--line));border-radius:10px;line-height:1.55}
+.alphaReport table{width:100%;font-variant-numeric:tabular-nums;text-align:right}
+.alphaReport :is(td,th){padding:6px 2px;white-space:normal;text-align:right}
+.alphaReport th:first-child{text-align:left}
+@media(max-width:600px){.alphaReport{font-size:12px;padding:8px}.alphaReport table{font-size:11px}}

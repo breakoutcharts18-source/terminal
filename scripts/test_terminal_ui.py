@@ -307,6 +307,10 @@ smoke = r"""
    const tool=sel=>document.querySelector(sel).click();
    check($('chart').clientHeight>=300,'Chart collapsed');
    check($('xStats').children.length===6,'No snapshot');
+   check($('smcPanel')&&!$('smcPanel').open,'Structure should start collapsed');
+   $('smcPanel').open=true;click('smcRefresh');
+   check(includes('smcFresh',selected)&&includes('smcBody','LAST CLOSE'),'Structure missing');
+   $('smcPanel').open=false;
    const failed=metrics.find(x=>x.failed);
    check(failed&&!failed.ready&&stage(failed)==='Failed break'&&includes('list','Failed break'),'Contradictory risk label');
    const initialSymbol=selected;
@@ -414,6 +418,7 @@ smoke = r"""
    }
    window.fetch=(url,options)=>String(url).endsWith('performance.json')?Promise.resolve(Response.json(annual)):preEntryFetch(url,options);
    click('tp-setups');check(includes('tapeContent','Volume breakout'),'Setup history missing');
+   check(document.querySelector('#tapeContent .alphaReport')?.textContent.includes('22,001'),'Winner study missing');
    await until(()=>includes('tapeContent','+1.24%'),'Historical performance missing');
    noOverflow();fill('histWindow','100d');check(includes('tapeContent','69 trading sessions'),'Calendar days');
    fill('histWindow','100s');tool('[data-hist-hold="40"]');noOverflow();

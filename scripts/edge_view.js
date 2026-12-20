@@ -38,7 +38,18 @@
       ${button}</div>`;
   }
   function edgeSwitch(){
-    return '<div class="sw-row edgeSwitch"><button data-edge-view="recent" aria-pressed="'+!evidenceMode+'">Recent performance</button><button data-edge-view="long" aria-pressed="'+evidenceMode+'">5-year evidence</button></div>';
+    return '<div class="sw-row edgeSwitch"><button data-edge-view="recent" aria-pressed="'+!evidenceMode+'">Recent performance</button><button data-edge-view="long" aria-pressed="'+evidenceMode+'">5-year evidence</button></div>'+`
+      <details class="alphaReport">
+        <summary>Exceptional winners · 120-session study</summary>
+        <p>None of seven price and volume measures consistently separated winners from similar failures. Screener rankings stay unchanged.</p>
+        <table><thead><tr><th>Gain</th><th>2013–19</th><th>2020–23</th><th>Matched pairs</th></tr></thead>
+        <tbody><tr><th>+20%</th><td>42.44%</td><td>54.61%</td><td>22,001</td></tr>
+        <tr><th>+50%</th><td>13.77%</td><td>21.53%</td><td>7,431</td></tr>
+        <tr><th>+100%</th><td>2.95%</td><td>5.03%</td><td>1,537</td></tr></tbody></table>
+        <p>Each rate counts monthly observations that reached the gain at a closing price within 120 sessions of the next open. The two samples contain 35,915 and 19,706 complete observations. Stocks can repeat and thresholds overlap.</p>
+        <p>We matched by date, momentum, volatility and turnover. Failures missed the target and ended flat or down. The 50% winners had slightly tighter ten-day ranges, but the difference was sensitive to how we defined failure.</p>
+        <small>Frozen historical research · 1,736 incomplete outcomes excluded · Price moves only, before trading costs. <a href="https://github.com/breakoutcharts18-source/terminal/tree/main/alpha" target="_blank" rel="noopener">Methods and results ↗</a></small>
+      </details>`;
   }
   function edgePanel(host){
     edgeInputs();

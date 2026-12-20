@@ -158,6 +158,7 @@
   const drafts=new Map();
   let displayed='';
   function stock(){
+    if(typeof window!=='undefined')window.smartMoneyRender?.();
     const x=metrics.find(z=>z.symbol===selected),host=$('researchPlan');
     if(!x){displayed='';host.innerHTML='<p>Choose a stock from Radar to build a plan.</p>';return}
     const id=key(),signature=[id,x.date,x.close,x.stale,view.state].join('|');
