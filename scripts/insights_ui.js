@@ -41,7 +41,11 @@
       app.querySelector('.sw-main').scrollTop=0;render();return
     }
     if(t.dataset.radar){screenKey=t.dataset.radar;render()}
-    if(t.dataset.proof){resultsMode=t.dataset.proof==='history';render()}
+    if(t.dataset.proof){
+      resultsMode=t.dataset.proof==='history';
+      if(resultsMode&&Object.hasOwn(ThreePatti.names,screenKey)){screenKey='pattiResearch';resultsMode=false}
+      render();
+    }
     if(t.dataset.result){split=t.dataset.result;render()}
   });
   const show=()=>{if(!app.open)app.showModal()};
@@ -177,7 +181,21 @@
     if(tab==='execution'){execution();return}
     if(tab==='feed'){window.autoResearch?.health(host);return}
     if(tab==='overview'&&(!session||!current())){host.innerHTML=overview();return}
-    if(!model){host.textContent=status;return}
+    if(tab==='daily'&&!resultsMode&&Object.hasOwn(ThreePatti.names,screenKey)){
+      const study=screenKey==='pattiResearch';
+      if(study&&Date.now()-trial.at>900000)loadTrial();
+      host.innerHTML=window.pattiDesk.page(screenKey,trial);
+      if(study){
+        $('tapeMode').textContent='3 Patti Research · Historical NSE cash-market study';
+        $('ppReload').onclick=()=>{loadTrial();render()};
+      }
+      highlightReview();return;
+    }
+    if(!model){
+      host.textContent=status;
+      if(tab==='daily')host.insertAdjacentHTML('beforeend',window.pattiDesk?.choices()||'');
+      return;
+    }
     const warning=model.missing?`<p class="sw-call" role="status">Missing exchange session · ${esc(model.missing)}. These studies use only later bars. Long-term ranks need 253 observations.</p>`:'';
     if(tab==='overview'){host.innerHTML=warning+overview();calendar()}
     else host.innerHTML=warning+(tab==='daily'?dailyView():tab==='rotation'?rotation():breaks());
@@ -301,7 +319,11 @@
     if(!E.states.includes(state))return;
     chosenBreadth=state;evidenceMode=true;open('setups');
   }
-  window.marketStudies={market,open,openConditionEvidence,render,simulated,calendar,applyList,markPosition,leaveList,get browsing(){return !!review}};
+  function openPatti(k){
+    if(!Object.hasOwn(ThreePatti.names,k))return;
+    screenKey=k;resultsMode=false;open('daily');
+  }
+  window.marketStudies={market,open,openPatti,get pattiReview(){return review?.tab==='daily'&&Object.hasOwn(ThreePatti.names,review.screenKey)?review.screenKey:''},openConditionEvidence,render,simulated,calendar,applyList,markPosition,leaveList,get browsing(){return !!review}};
   market();
   // An open dashboard must pause at the next close even when every price
   // provider is delayed. Refresh also runs after waking a sleeping tab.
@@ -321,6 +343,8 @@
   function route(){
     if(['#insights','#markets'].includes(location.hash))open();
     if(location.hash==='#radar')open('daily');
+    const pattiRoute={'#3-patti':'patti','#3-patti-pro':'pattiPro','#3-patti-research':'pattiResearch'}[location.hash];
+    if(pattiRoute)openPatti(pattiRoute);
     if(location.hash==='#entries')open('entries');
     if(['#performance','#evidence'].includes(location.hash)){evidenceMode=location.hash==='#evidence';chosenBreadth='';open('setups')}
   }

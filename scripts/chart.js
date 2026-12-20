@@ -234,6 +234,16 @@ const ChartDesk=(()=>{
     const floor=past.length===20?Math.min(...past.map(t=>t[3])):null;
     const lookup=d=>{let i=bars.findIndex(t=>t[0]>=d);return i<0?bars.length:i};
     clip(top,bottom);
+    const rally=cfg.tf==='D'&&window.pattiDesk?.highlight(selected);
+    if(rally&&lastBar[0]===rally.scan){
+      const j=lookup(rally.date),left=x(j)-step/2,right=x(end-1)+step/2;
+      if(j>=start&&j<end){
+        rect(left,top,step,bottom-top,dark?'#fbc262':'#c87d00',.23);
+        rect(left+step,y(rally.pauseHigh),right-left-step,y(rally.pauseLow)-y(rally.pauseHigh),up,.16);
+        line(left,y(rally.high),right,y(rally.high),palette[1],1.5,[3,2]);
+        label('♠',x(j),Math.max(top+8,y(rally.high)-9),palette[1],'center',13,700);
+      }
+    }
     if(showPivot&&pivot){
       const first=Math.max(l,x(lookup(past[0][0]))-step/2);
       rect(first,y(pivot),r-first,y(floor)-y(pivot),note,.048);

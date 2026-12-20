@@ -1,0 +1,97 @@
+'use strict';
+const assert=require('node:assert/strict');
+const P=require('./three_patti.js'),Swing=require('./swing_engine.js');
+const V=require('../validation/three_patti.cjs');
+const end='2026-12-11',calendar=P.calendar(end,Swing.session,405);
+const dates=[...calendar.keys()].reverse(),last=dates.length-1;
+const flat=()=>dates.map(d=>[d,100,101,99,100,50000]);
+function example(age=2,i=last){
+  const a=flat(),j=i-age;
+  a[j]=[dates[j],101,107,100,106,200000];
+  for(let k=j+1;k<=i;k++)a[k]=[dates[k],106,106.8,105,105.8,40000];
+  a[i]=[dates[i],106,106.5,105.1,106,45000];
+  return a;
+}
+const a=example(),v=P.latest(a,calendar,end);
+assert.equal(v.match,true);
+assert.deepEqual(v.checks,[true,true,true,true,true]);
+assert.deepEqual([v.date,v.age,v.prev,v.last,v.rsi,v.ratio,v.pivot,v.multiple],[dates[last-2],2,20,22.5,97,.7,100,4]);
+assert.equal(P.inspect(a.slice(-199)).match,false);
+assert.equal(P.inspect(a.slice(-200)).match,true);
+assert.equal(P.latest(a.slice(0,-1),calendar,end).match,false);
+for(const age of [1,2,3,4,5,6])assert.equal(P.pauses(example(age)).length,+(age>=2&&age<=5));
+const change=(j,col,value)=>{const b=example();b.at(j)[col]=value;return b};
+for(const j of [-1,-2]){
+  assert.equal(P.pauses(change(j,5,100000)).length,0);
+  assert.equal(P.pauses(change(j,5,99999)).length,1);
+  assert.equal(P.pauses(change(j,4,100.99)).length,0);
+  assert.equal(P.pauses(change(j,4,101)).length,1);
+  assert.equal(P.pauses(change(j,4,108.12)).length,1);
+  assert.equal(P.pauses(change(j,4,108.13)).length,0);
+}
+assert.equal(P.pauses(change(-3,4,105)).length,0);
+assert.equal(P.pauses(change(-3,4,105.01)).length,1);
+assert.equal(P.pauses(change(-2,3,98)).length,1); // Intraday wick, closes still valid.
+const earlier=example(5);
+earlier.at(-4)[4]=99;assert.equal(P.pauses(earlier).length,0);
+const two=example();
+two.at(-6).splice(1,5,100,107,99,106,60000);
+assert.equal(P.pauses(two)[0].age,2);
+two.at(-3)[5]=60000;
+assert.equal(P.pauses(two).length,0); // Cannot mix the two rallies.
+for(const col of [1,2,3,4,5])assert.equal(P.latest(change(-50,col,0),calendar,end).match,false);
+const gap=example();gap.splice(-100,1);
+assert.equal(P.latest(gap,calendar,end).bars,99);
+assert.equal(P.latest([...a,a.at(-1)],calendar,end).match,false);
+const uncovered={session:Swing.session,covered:()=>false};
+const observed=P.priceCalendar(end,[...Array(30).fill(a),gap],uncovered);
+assert.equal(P.latest(gap,observed,end).match,false);
+assert.equal(P.latest(a,observed,end).match,true);
+assert.equal(P.inspect(change(-7,2,130)).checks[4],false);
+assert.equal(P.inspect(change(-2,2,130)).pivot,100);
+assert.equal(P.inspect(change(-1,4,101)).checks[2],false);
+assert.equal(P.inspect(change(-60,4,2000)).checks[1],false);
+const ratio=example();
+for(let i=-9;i<=-4;i++)ratio.at(i)[5]=20000;
+ratio.at(-1)[5]=74000;
+assert.equal(P.inspect(ratio).ratio,1.5);
+assert.equal(P.inspect(ratio).match,true);
+ratio.at(-1)[5]=76000;
+assert.equal(P.inspect(ratio).ratio,1.6);
+assert.equal(P.inspect(ratio).match,false);
+assert.deepEqual(P.proFailures(v,{}),[]);
+assert.deepEqual(P.proFailures(v,P.defaults),['rs']);
+assert.deepEqual(P.proFailures({...v,rs:80},P.defaults),[]);
+assert.deepEqual(P.proFailures({...v,rs:81},{stage:true,offHigh:0,weeklyStrength:true}),['offHigh','weeklyStrength']);
+assert.deepEqual(P.rules({rs:100,range:-1,stage:true,rising:0,unknown:3,multiple:2}),{stage:true,multiple:2});
+const sector=P.sectorRanks(['A','B','C'].flatMap((industry,i)=>[0,1,2].map(j=>({industry,ret21:i*5+j,stale:i===2&&j===2}))));
+assert.deepEqual([...sector],[['A',1],['B',99]]);
+
+// Truncate at the signal date, then change every later quote.
+const k=last-75,history=example(2,k);
+const regimes=dates.map(d=>({d,state:'Mixed breadth'}));
+const select=bars=>V.select([{s:'EXAMPLE',bars}],dates,regimes).find(day=>day.idx===k).candidates[0].signals;
+const before=select(history.slice(0,k+1));
+assert(before[1].match);
+for(let i=k+1;i<=last;i++)history[i]=[dates[i],110,125,99,121,30000];
+history[k+2][4]=105;
+assert.deepEqual(select(history),before);
+const row={s:'EXAMPLE',a:history,k},p={row,idx:k,signal:before[1]};
+const r=V.outcome(row,dates,k,10,p.signal);
+assert(Math.abs(r.net-9.6)<1e-8&&r.confirmed&&r.failed);
+assert(Math.abs(r.mae+10)<1e-8&&Math.abs(r.mfe-100*15/110)<1e-8);
+assert.equal(V.outcome(row,dates,k,5,p.signal).confirmed,false);
+assert.equal(V.outcome(row,dates,k,80,p.signal),'pending');
+assert.equal(V.outcome({...row,a:history.slice(0,k+4)},dates,k,10,p.signal),'missing');
+const locked=structuredClone(history);locked[k+1]=[dates[k+1],110,110,110,110,20000];
+assert.equal(V.outcome({...row,a:locked},dates,k,10,p.signal),'missing');
+const s=V.summarize([p,{...p,idx:k+2}],dates,20);
+assert.deepEqual([s.n,s.overlap,s.net,s.failed,s.hits],[1,1,9.6,100,[100,0,0,0]]);
+const study=V.build([{s:'EXAMPLE',bars:history}],dates,regimes,()=>({sector:'Future',available:end,through:end}));
+assert.equal(study.days,126);
+assert.deepEqual(study.results.base.map(x=>x.h),[5,10,20,40,60]);
+assert.equal(study.by.sector[0][0],'Unknown');
+assert.equal(study.by.regime[0][1].n,study.results.base[2].n);
+assert.equal(study.results.base[2].net,9.6);
+assert(!/EXAMPLE|Future|"bars"|"open"|"high"|"low"/.test(JSON.stringify(study)));
+console.log('3 Patti passed: strict thresholds, continuity, indicators, Pro settings, dated replay and outcome accounting');

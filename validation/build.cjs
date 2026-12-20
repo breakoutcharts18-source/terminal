@@ -91,10 +91,22 @@ function report(repo,old,health,now,revision){
   const days=picks.map(p=>p.d),today=picks.at(-1);
   assert(today.d===end&&view.ranked>=500,'Insufficient ranking coverage');
   assert(days.length===126&&days.every((d,i)=>d===files.at(i-126).d),'Unaligned signal calendar');
+  // Isolate the historical experiment from the six frozen forward lists.
+  let patti=null;
+  try{
+    const out=require('./three_patti.cjs').build(segments,files.map(f=>f.d),study.regimes);
+    assert(out.end===end&&out.days===126&&out.coverage>=500,'Insufficient 3 Patti coverage');
+    console.log('3 Patti historical study',out.from,end,'minimum eligible',out.coverage,
+      'completed by horizon',out.results.base.map(v=>v.n).join('/'));
+    patti=out;
+  }catch(e){
+    console.warn('3 Patti study unavailable',e.message);
+    if(old?.patti?.version===1)patti={...old.patti,retained:true};
+  }
   const current=old?.ledger||[];
   const ledger=end===expected?R.extend(current,today,revision,new Date()):current;
   console.log('Study through',end,'expected',expected,'ranked',view.ranked,'prospective closes',ledger.length);
-  const base={schema:1,rule:R.ruleID(),breadth:today.state,calendar,end,ledger,checked:now.toISOString(),expected,
+  const base={schema:1,patti,rule:R.ruleID(),breadth:today.state,calendar,end,ledger,checked:now.toISOString(),expected,
     verified:!!health.eq_digests?.[end],revision,ranked:view.ranked,from:days[0],fee:R.fee};
   if(old?.end===end&&(old.edge?.last===end||end===Edge.cutoff)&&ledger.length===current.length&&old.bench===days.length&&!old.retained){
     const edge=old.edge||Edge.empty();

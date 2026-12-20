@@ -14,8 +14,9 @@ def install(html,remote):
     if not remote:
         swap("Use TejHQ historical data, daily NSE reports and the EkDost mirror for personal research?",
              "Enable automatic refresh for personal research? Uses TejHQ history, NSE reports and EkDost. Checks for new sessions while the site is open.")
+    swap('</head>', '<script>'+read('three_patti.js')+'</script><style>'+read('three_patti.css')+'</style></head>')
     swap('</head>','<style>'+read('insights.css')+'</style><script>'+read('daily_radar.js')+'\n'+read('insights.js')+'\n'+read('feeds.js')+'\n'+read('filing_data.js')+'\n'+read('call_insights.js')+'</script></head>')
-    swap("window.studio?.market();filter();","window.studio?.market();window.marketStudies?.market();window.autoResearch?.refresh();window.swingPanel?.capture();filter();")
+    swap("window.studio?.market();filter();","window.studio?.market();window.pattiDesk?.market();window.marketStudies?.market();window.autoResearch?.refresh();window.swingPanel?.capture();filter();")
     # Closing Markets returns focus to a button. Keep the chart shortcuts
     # working there, without consuming text edits, browser shortcuts or replay.
     swap("""if(/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName)||document.querySelector('dialog[open]'))return;if(e.key==='ArrowRight')nav(1);if(e.key==='ArrowLeft')nav(-1)""",
@@ -135,5 +136,8 @@ def install(html,remote):
         section('const runSync=(manual,rebuild=false)=>','})();\n\n// Company research records',read('refresh_prices.js'))
         swap('See Data & tools → EOD data terms.', 'See Tools → Backup & storage → EOD data terms.')
     swap('</head>', '<style>'+read('onboarding.css')+read('workspace.css')+'</style></head>')
+    swap('window.studio?.stock();window.swingPanel?.stock()', 'window.studio?.stock();window.swingPanel?.stock();window.pattiDesk?.stock()')
+    swap("window.swingPanel?.label(x)||", "window.pattiDesk?.label(x)||window.swingPanel?.label(x)||")
+    swap('</body></html>', '<script>'+read('three_patti_ui.js')+'</script></body></html>')
     swap('</body></html>', '<script>'+read('onboarding.js')+'</script><script>'+read('smart_money.js')+'</script></body></html>')
     return html

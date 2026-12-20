@@ -379,7 +379,7 @@ smoke = r"""
    check($('marketTrail').hidden&&watchOnly&&!filtered.length,'Watchlist retained the Markets queue');
    click('allTab');select(initialSymbol);click('insights');click('tp-daily');
    const noOverflow=()=>check($('tapeContent').scrollWidth<=$('tapeContent').clientWidth+2,'Radar overflow '+innerWidth);
-   check(document.querySelectorAll('.dailyChoices button').length===9,'Missing daily choices');
+   check(document.querySelectorAll('.dailyChoices button').length===12,'Missing daily choices');
    for(const k of ['early','quiet','pull','volume','sectors','recent','earnings','vcp','ready']){
      tool('[data-radar="'+k+'"]');noOverflow();
    }
@@ -538,6 +538,34 @@ smoke = r"""
    fill('jSetup','three');click('jSave');
    await until(()=>includes('jStatus','Saved'),'Tags not saved');
    click('swClose');click('star');click('themeToggle');
+   // A low-turnover, low-RS match must still be visible in the base scan.
+   {
+     click('clearPreset');
+     const bars=demo['DEMO-BETA'].slice(-300).map(b=>[b[0],100,101,99,100,50000]);
+     bars.at(-3).splice(1,5,101,107,100,106,200000);
+     bars.at(-2).splice(1,5,106,106.8,105,105.8,40000);
+     bars.at(-1).splice(1,5,106,106.5,105.1,106,45000);
+     demo['DEMO-PATTI']=bars;scan();
+     tool('[data-pp-preset="patti"]');
+     check($('setup').value==='patti'&&$('universe').value==='all'&&!+$('liq').value&&!+$('rs').value,'Hidden base limits');
+     check(filtered.some(x=>x.symbol==='DEMO-PATTI')&&pattiDesk.highlight('DEMO-PATTI')?.age===2,'Missing 3 Patti selection');
+     fill('search','NO_MATCH');check(!filtered.length,'Search did not narrow the 3 Patti list');
+     fill('search','');tool('[data-pp-open="patti"]');noOverflow();
+     tool('[data-pp-why="DEMO-PATTI"]');
+     check($('ppDialog').open&&includes('ppDialog','22.5%')&&includes('ppDialog','Rally and pause'),'Rally evidence missing');
+     click('ppClose');
+     fill('ppQuery','demo-patti');tool('[data-pp-check]');
+     check(includes('ppDialog','EMA 10')&&includes('ppDialog','prior week pivot'),'Symbol audit');
+     click('ppClose');
+     tool('[data-radar="pattiPro"]');noOverflow();tool('#tape [data-pp-edit]');
+     check($('ppRules').querySelectorAll('[type=checkbox]').length===11,'Pro settings');
+     click('ppNone');tool('#ppRules [type=submit]');
+     check(document.querySelector('[data-pp-why="DEMO-PATTI"]'),'Disabled Pro filters must recover base');
+     tool('#tape [data-pp-edit]');click('ppDefault');tool('#ppRules [type=submit]');
+     tool('[data-radar="pattiResearch"]');noOverflow();
+     check($('ppReload')&&includes('tapeMode','3 Patti Research'),'Research missing');
+     click('tapeClose');click('clearPreset');
+   }
    await send('AUDIT '+innerWidth+' controls/groups '+samples.size+' button interactions (unique) '+interactions.size);
    location.hash='reload';location.reload();
  }catch(e){await send('FAIL '+innerWidth+' '+e.message+' '+String(e.stack).slice(0,480))}

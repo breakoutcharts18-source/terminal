@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import Swing from './swing_engine.js';
 import Lab from './lab.js';
+import Patti from './three_patti.js';
 import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
@@ -45,6 +46,11 @@ assert(latest&&((Date.parse(now)-Date.parse(latest))/86400000)<=4,'Latest tradin
 const current=metrics.filter(x=>x.date===latest);
 assert(current.length>=minimum&&current.length>=metrics.length*.8,'Insufficient latest-session coverage');
 assert(current.filter(x=>x.n>=274).length>=current.length*.7,'Insufficient history for RS and 21-day RS change');
+const pattiDates=Patti.priceCalendar(latest,Object.values(histories),Swing);
+for(const x of current){
+  const v=Patti.latest(histories[x.symbol],pattiDates,latest);
+  if(v.match||v.reason)x.pattiScan=v;
+}
 const version=crypto.createHash('sha256').update(JSON.stringify([input.source,input.adjusted,histories])).digest('hex').slice(0,24);
 const target=path.join(outPath,version);
 fs.mkdirSync(path.join(target,'charts'),{recursive:true});

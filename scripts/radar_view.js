@@ -10,6 +10,7 @@
     sectors:['Sector leaders','One RS 80+ leader per industry. At least three members, positive 21-day median performance ahead of the universe and at least 50% above SMA 50. Strongest groups first.'],
     recent:['New listings','50–126 bars since a matching NSE listing date, within 10% of the listing high, below the pivot and a ten-day range ≤8%. Includes relistings. A short chart alone cannot establish an IPO.']
   };
+  for(const [k,label] of Object.entries(ThreePatti.names))radarLabels[k]=[label];
   function refreshEarnings(){
     if(mode!=='actual'||fetching||!current())return;
     const work=window.filingDesk?.scan();
@@ -90,7 +91,7 @@
   }
   function dailyView(){
     const r=model.radar;
-    if(!r)return '<p>Waiting for a price study.</p>';
+    if(!r)return '<p>Waiting for a price study.</p>'+window.pattiDesk.choices();
     const live=current()&&session===r.end;
     const item=r.panel[screenKey],labels=radarLabels[screenKey];
     const failures=model.breaks.filter(x=>x.failed===session).length;
@@ -98,10 +99,10 @@
       <button data-proof="today" aria-pressed="${!resultsMode}" class="${resultsMode?'':'sw-active'}">Shortlists</button>
       <button data-proof="history" aria-pressed="${resultsMode}" class="${resultsMode?'sw-active':''}">Historical results</button></div>
       ${live?`<button class="sw-link" data-result="Failed" data-work="breaks">${failures} failed today →</button>`:''}</div>
-      ${resultsMode?resultsView(r):!live?'<p class="sw-call">Daily lists paused. Sync the latest session. Historical results remain available.</p>':(()=>{
+      ${resultsMode?resultsView(r):!live?'<p class="sw-call">Daily lists paused. Sync the latest session. Historical results remain available.</p>'+window.pattiDesk.choices():(()=>{
         const [rows,info]=item?[item.rows,'']:liveRows(r,screenKey);
         const evidence=liveChecks();
-        return `<div class="dailyChoices">${Object.keys(radarLabels).map(k=>`<button data-radar="${k}" class="${k===screenKey?'sw-active':''}${evidence?.[k]?.highlight?' edgeGood':''}" aria-pressed="${k===screenKey}"><span>${radarLabels[k][0]}${evidence?.[k]?.highlight?'<small>Favourable history</small>':''}</span> <b>${r.panel[k]?.rows.length??'›'}</b></button>`).join('')}</div>
+        return `<div class="dailyChoices">${Object.keys(radarLabels).map(k=>`<button data-radar="${k}" class="${k===screenKey?'sw-active':''}${evidence?.[k]?.highlight?' edgeGood':''}" aria-pressed="${k===screenKey}"><span>${radarLabels[k][0]}${evidence?.[k]?.highlight?'<small>Favourable history</small>':''}</span> <b>${r.panel[k]?.rows.length??window.pattiDesk?.count(k)??'›'}</b></button>`).join('')}</div>
           <div class="sw-row sw-between"><h3>${labels[0]} · ${rows.length} of up to ${r.caps[screenKey]||10}</h3><em>${r.ranked} RS histories</em></div>
           ${item?edgeStrip(screenKey):''}
           <p>${labels[1]}</p>${info?`<p role="status">${esc(info)}</p>`:''}

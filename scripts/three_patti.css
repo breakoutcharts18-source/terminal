@@ -1,0 +1,42 @@
+.desk #ppPresets,.desk #ppActions:not([hidden]){display:grid;grid-template-columns:1fr 1.22fr;gap:5px;margin:6px 0}
+.desk #ppPresets button,.desk #ppActions button{min-width:0;white-space:normal;font-size:11.5px;padding:7px 4px;line-height:1.25}
+.desk #ppPresets button{background:var(--pad);border:1px solid var(--edge);font-weight:600;color:var(--fg)}
+.desk #ppPresets button b{color:var(--key);font-weight:650}
+.desk #ppPresets button:last-child{grid-column:1/-1;color:var(--key);background:transparent;padding:4px 0;border:0}
+.desk #ppPresets button:is([aria-pressed=true],:hover){background:var(--tint);color:var(--key);border-color:var(--key)}
+.desk #ppActions:not([hidden]){display:flex;flex-wrap:wrap}
+.desk #ppActions button{flex:auto;color:var(--key)}
+.desk #ppDetail{padding:7px 16px 8px;flex:none;font-size:12px;line-height:1.5;border-bottom:1px solid var(--edge)}
+.desk #ppDetail.ppSelected{background:var(--tint)}
+.desk #ppDetail summary,.ppPage summary,#ppDialog summary{cursor:pointer;color:var(--key);font-weight:600}
+.desk :is(#ppDetail[hidden],#ppActions[hidden]),.desk.focusChart #ppDetail{display:none!important}
+.desk .ppCheck,.ppPage,#ppDialog{font-size:13px;line-height:1.5;color:var(--fg);overflow-wrap:anywhere}
+.ppLine{display:grid;grid-template-columns:auto minmax(90px,1fr) minmax(65px,1fr);align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--edge);font-size:12px}
+.ppLine strong{text-align:right;font-weight:600}
+#ppDialog{width:min(540px,94vw)}
+#ppDialog p,.ppCheck p{font-size:12px;color:var(--faint);line-height:1.6}
+#ppDialog .ppOption{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--edge);min-height:40px}
+#ppDialog .ppOption label{display:flex;align-items:center;gap:10px;color:var(--fg);font-size:13px}
+#ppDialog input[type=checkbox]{width:auto;margin:0;accent-color:var(--key)}
+#ppDialog input[type=number]{width:78px;padding:6px}
+#ppDialog input:disabled{opacity:.45}
+#ppDialog textarea{width:100%;min-height:115px}
+.ppNav{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--edge);margin-bottom:13px}
+#tape .ppNav button{font-size:12px;font-weight:600;padding:9px 12px}
+#tape .ppNav button:last-child{margin-left:auto}
+#tape .ppPage table{width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+#tape .ppPage :is(th,td){white-space:nowrap;text-align:right;padding:9px 7px}
+#tape .ppPage :is(th,td):first-child{text-align:left;position:sticky;left:0;background:var(--pane);z-index:1}
+#tape .ppPage th:first-child{z-index:2}
+#tape .ppPage th button{font-size:11px;padding:0;font-weight:600}
+#tape .ppPage .sw-scroll{max-width:100%;overflow:auto}
+#tape .ppPage .ppProbe input{max-width:180px;width:54%}
+#tape .ppPage details,#ppDialog details,.ppProbe{margin:14px 0}
+@media(max-width:760px){
+  .desk #ppPresets button{font-size:12px;padding:9px 5px}
+  #tape .ppNav{display:grid;grid-template-columns:1fr 1fr}
+  #tape .ppNav button{min-height:40px;white-space:normal;padding:6px}
+  #tape .ppNav button:last-child{margin-left:0}
+  #tape .dailyChoices button:nth-child(12):last-child{grid-column:auto}
+  .desk #ppDetail{padding-inline:10px}
+}
