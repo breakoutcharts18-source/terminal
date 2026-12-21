@@ -149,3 +149,66 @@ html[data-theme=dark] .desk [data-condition=weak]{--signal:#ff8b94}
 .alphaReport :is(td,th){padding:6px 2px;white-space:normal;text-align:right}
 .alphaReport th:first-child{text-align:left}
 @media(max-width:600px){.alphaReport{font-size:12px;padding:8px}.alphaReport table{font-size:11px}}
+
+
+/* Workspace polish: clear hierarchy, predictable chart controls, no cramped navigation. */
+.desk header:has(#deskNav){min-height:58px;height:auto;padding:0 18px;gap:18px;border-bottom:1px solid var(--edge);background:var(--pane);flex-wrap:nowrap}
+.desk #deskNav{min-width:0;flex-wrap:wrap;align-items:center;gap:4px}
+.desk #deskNav button{white-space:nowrap;padding:9px 12px;font-size:12px;border:1px solid transparent}
+.desk #deskNav button.active{border-color:var(--edge);background:var(--tint);color:var(--key)}
+.desk header .toolbar{flex:0 0 auto;align-items:center;gap:7px}
+.desk #summary.sw-band{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px}
+.desk #summary.sw-band button{min-width:0;text-align:left;padding:10px 13px}
+.desk .workspace{grid-template-columns:clamp(225px,18vw,285px) minmax(420px,1fr) clamp(350px,28vw,455px);gap:1px}
+.desk .side,.desk .center,.desk .right{min-width:0}
+.desk .side{padding:12px;overflow:hidden}
+.desk .radarControls{gap:8px}
+.desk .side .screenTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:4px}
+.desk .side .screenTabs button{min-width:0;padding:8px 5px;white-space:nowrap}
+.desk .side .search{width:100%;min-width:0}
+.desk .side .list{min-height:0;overscroll-behavior:contain}
+.desk .center{overflow:auto;min-width:0}
+.desk .charthead{position:sticky;top:0;z-index:8;background:var(--pane);border-bottom:1px solid var(--edge);flex-wrap:wrap}
+.desk .charttools{position:sticky;top:58px;z-index:7;background:var(--pane);flex-wrap:wrap}
+.desk .charttools button{white-space:nowrap}
+.desk .chartwrap{min-height:360px}
+.desk .right{min-width:0;overflow:hidden}
+.desk .researchHeader{padding:14px 16px 0}
+.desk .researchTabs{display:flex;gap:5px;overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
+.desk .researchTabs button{flex:1 0 auto;min-width:75px;padding:10px 8px}
+.desk #researchBody{min-width:0;overflow:auto}
+.desk #marketTrail:not([hidden]){position:sticky;top:0;z-index:12;min-height:40px;padding:4px 12px;box-shadow:0 2px 8px #0000000a}
+.desk #marketPosition{margin-left:auto}
+.desk #marketExit{padding-inline:8px}
+#tape.sw-dialog{width:min(1180px,96vw);max-width:1180px;max-height:min(90dvh,900px);padding:0;border:1px solid var(--edge);border-radius:14px;background:var(--pane);color:var(--fg);box-shadow:0 24px 90px #0003;overflow:hidden}
+#tape .sw-main{max-height:calc(90dvh - 56px);overflow:auto;padding:16px 20px 24px}
+#tape .sw-head{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 18px;background:var(--pane);border-bottom:1px solid var(--edge)}
+#tape .sw-head h2{margin:0;font-size:18px;letter-spacing:-.3px}
+#tape .sw-head button{white-space:nowrap}
+#tape .sw-scroll{max-width:100%;overflow:auto;border:1px solid var(--edge);border-radius:8px}
+#tape table{min-width:620px}
+#tape th{position:sticky;top:0;background:var(--pane);z-index:2}
+#tape td,#tape th{padding:9px 10px}
+#tape .briefHero{gap:12px}
+#tape .briefPanel{box-shadow:0 1px 2px #00000008}
+@media(min-width:761px) and (max-width:1200px){
+ .desk .workspace{grid-template-columns:205px minmax(360px,1fr) 330px}
+ .desk header:has(#deskNav){gap:8px;padding-inline:10px}
+ .desk #deskNav{gap:1px}
+ .desk #deskNav button{padding:8px 7px;font-size:11px}
+ .desk #summary.sw-band button{padding:8px}
+}
+@media(max-width:760px){
+ .desk header:has(#deskNav){display:flex;flex-wrap:wrap;align-items:center;padding:8px 10px}
+ .desk header #deskNav{order:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:4px}
+ .desk header #deskNav button{border:1px solid var(--edge);border-radius:7px;padding:9px 2px;font-size:11px}
+ .desk #summary.sw-band{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .desk .workspace{display:block}
+ .desk .charthead,.desk .charttools{position:static}
+ .desk .side .screenTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .desk .researchTabs{justify-content:flex-start}
+ #tape.sw-dialog{width:100vw;max-width:100vw;max-height:96dvh;border-radius:12px 12px 0 0}
+ #tape .sw-main{max-height:calc(96dvh - 54px);padding:10px 11px 20px}
+ #tape .sw-head{padding:10px 12px}
+ #tape table{min-width:560px}
+}
