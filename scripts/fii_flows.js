@@ -28,7 +28,7 @@ if(typeof module!=='undefined'&&module.exports){module.exports={ownership,mergeD
 const init=()=>{
 const header=document.querySelector('#utilityMenu .utilityItems');if(!header||document.getElementById('fiiOpen'))return;
 const el=(tag,txt,cls)=>{const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;if(cls)x.className=cls;return x};
-const style=el('style');style.textContent='#fiiDialog{width:min(1100px,calc(100% - 20px));max-width:1100px;max-height:90dvh;padding:18px;background:var(--bg);color:var(--ink);border:1px solid var(--line);overflow:auto}#fiiDialog .fiiControls{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:12px 0}#fiiDialog .fiiHead{display:flex;align-items:center;justify-content:space-between;gap:8px}#fiiDialog h2{margin:0}#fiiDialog .fiiScroll{overflow:auto;max-height:55dvh}#fiiDialog table{white-space:nowrap;font-variant-numeric:tabular-nums}#fiiDialog th{position:sticky;top:0;background:var(--bg);z-index:1}#fiiDialog td:first-child{white-space:normal;min-width:140px}#fiiDialog .fiiNote{font-size:12px;color:var(--muted);line-height:1.5}#fiiDialog .fiiPos{color:var(--green);font-weight:650}#fiiDialog .fiiNeg{color:var(--red);font-weight:650}#fiiDialog input,#fiiDialog select,#fiiDialog button{background:var(--bg);color:var(--ink);border-color:var(--line)}#fiiDialog button[aria-pressed=true]{border-color:var(--green);color:var(--green);font-weight:700}#fiiDialog a{color:var(--green)}#fiiDialog .fiiDetail{margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:6px;overflow:auto}';document.head.append(style);
+const style=el('style');style.textContent='.fiiChartDock{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:7px 12px;background:var(--pane,#fff);border-bottom:1px solid var(--line);box-shadow:0 2px 8px #0001}.fiiChartDock>span{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}.fiiChartDock>div{display:flex;gap:5px}.fiiChartDock button{font-size:11px;padding:6px 9px}.fiiChartDock [data-fii-back]{font-weight:650;color:var(--green)}@media(max-width:600px){.fiiChartDock{gap:5px;padding:6px}.fiiChartDock>span{font-size:10px}.fiiChartDock button{padding:6px;font-size:10px}}#fiiDialog{width:min(1100px,calc(100% - 20px));max-width:1100px;max-height:90dvh;padding:18px;background:var(--bg);color:var(--ink);border:1px solid var(--line);overflow:auto}#fiiDialog .fiiControls{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:12px 0}#fiiDialog .fiiHead{display:flex;align-items:center;justify-content:space-between;gap:8px}#fiiDialog h2{margin:0}#fiiDialog .fiiScroll{overflow:auto;max-height:55dvh}#fiiDialog table{white-space:nowrap;font-variant-numeric:tabular-nums}#fiiDialog th{position:sticky;top:0;background:var(--bg);z-index:1}#fiiDialog td:first-child{white-space:normal;min-width:140px}#fiiDialog .fiiNote{font-size:12px;color:var(--muted);line-height:1.5}#fiiDialog .fiiPos{color:var(--green);font-weight:650}#fiiDialog .fiiNeg{color:var(--red);font-weight:650}#fiiDialog input,#fiiDialog select,#fiiDialog button{background:var(--bg);color:var(--ink);border-color:var(--line)}#fiiDialog button[aria-pressed=true]{border-color:var(--green);color:var(--green);font-weight:700}#fiiDialog a{color:var(--green)}#fiiDialog .fiiDetail{margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:6px;overflow:auto}';document.head.append(style);
 const open=el('button','FII & DII ownership');open.id='fiiOpen';open.type='button';header.prepend(open);
 const d=el('dialog');d.id='fiiDialog';d.setAttribute('aria-label','Quarterly institutional ownership');document.body.append(d);
 const top=el('div',undefined,'fiiHead'),close=el('button','Close');
@@ -52,6 +52,29 @@ function stock(r){const box=el('div'),b=el('button',r.symbol);b.title='Show '+r.
 function source(label,url){
   const a=el('a',label+' ↗');a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;
 }
+let chartQueue=[],chartIndex=0,chartDock=null;
+function updateChartDock(){
+  if(!chartDock)return;
+  const row=chartQueue[chartIndex];
+  chartDock.querySelector('[data-fii-position]').textContent=(chartIndex+1)+' / '+chartQueue.length+' · '+(row?.symbol||'');
+  chartDock.querySelector('[data-fii-prev]').disabled=chartIndex<=0;
+  chartDock.querySelector('[data-fii-next]').disabled=chartIndex>=chartQueue.length-1;
+}
+function mountChartDock(){
+  if(chartDock?.isConnected){updateChartDock();return}
+  const center=document.querySelector('.center'),head=center?.querySelector('.charthead');
+  if(!center||!head)return;
+  chartDock=el('div',undefined,'fiiChartDock');
+  chartDock.innerHTML='<button type="button" data-fii-back>‹ FII &amp; DII</button><span data-fii-position></span><div><button type="button" data-fii-prev aria-label="Previous FII stock">← Prev</button><button type="button" data-fii-next aria-label="Next FII stock">Next →</button></div>';
+  chartDock.querySelector('[data-fii-back]').onclick=()=>{chartDock.remove();chartDock=null;d.showModal();const row=chartQueue[chartIndex];if(row)showDetail(row)};
+  chartDock.querySelector('[data-fii-prev]').onclick=()=>moveChart(-1);
+  chartDock.querySelector('[data-fii-next]').onclick=()=>moveChart(1);
+  center.insertBefore(chartDock,head);updateChartDock();
+}
+function moveChart(step){
+  const next=chartIndex+step;if(next<0||next>=chartQueue.length)return;
+  chartIndex=next;const row=chartQueue[chartIndex];select(row.symbol);window.studio?.view('scan');updateChartDock();
+}
 function showDetail(r){
   detail.hidden=false;
   detail.replaceChildren(el('b',r.symbol+' · '+r.name),table(['Quarter','FII %','DII %'],r.history.map(x=>[
@@ -60,7 +83,11 @@ function showDetail(r){
   ])));
   if(mode==='actual'&&metrics.some(x=>x.symbol===r.symbol)){
     const b=el('button','Open chart');
-    b.onclick=()=>{d.close();select(r.symbol);window.studio.view('scan')};
+    b.onclick=()=>{
+      const q=rows.filter(x=>metrics.some(m=>m.symbol===x.symbol));
+      chartQueue=q;chartIndex=Math.max(0,q.findIndex(x=>x.symbol===r.symbol));
+      d.close();select(r.symbol);window.studio?.view('scan');mountChartDock();
+    };
     detail.prepend(b);
   }
   detail.scrollIntoView({block:'nearest'});
